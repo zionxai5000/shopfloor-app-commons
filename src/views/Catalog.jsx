@@ -28,9 +28,9 @@ export function Catalog() {
     <div className="page">
       <header className="page-head">
         <p className="kicker">Block catalog</p>
-        <h1>Approved blocks, with the standards already on them.</h1>
+        <h1>Reusable block catalog</h1>
         <p className="lede">
-          A floor app is a combination of these blocks. Each one has an owner, a version, and tags the app inherits: ISA-95 level, a CUI flag, quality traceability, and, for a model, the AI frameworks.
+          Compose apps from approved versions and dependencies. Catalog evidence applies to each block’s reviewed scope. Framework tags are illustrative mappings.
         </p>
       </header>
       <div className="toolbar">
@@ -43,7 +43,7 @@ export function Catalog() {
       </div>
       <div className="catalog">
         {blocks.map((block) => {
-          const used = usedByCount(block.id, state.apps);
+          const used = usedByCount(block.id, state.apps, state.blocks);
           const open = openId === block.id;
           return (
             <article key={block.id} className="block-card">
@@ -65,7 +65,7 @@ export function Catalog() {
               {open && (
                 <div className="block-detail">
                   <p><strong>ISA-95.</strong> {(block.isa95 || []).map(levelLabel).join(', ') || 'Unassigned'}.</p>
-                  <p><strong>CUI.</strong> {block.cui ? 'Flagged. Example families inherited once approved: Access Control and Audit & Accountability.' : 'Not flagged in this example.'}</p>
+                  <p><strong>CUI.</strong> {block.cui ? 'Synthetic mapping to Access Control and Audit & Accountability evidence.' : 'Unflagged in this example.'}</p>
                   <p><strong>ISO 9001 / AS9100.</strong> Steward {block.owner}, version {block.version}, change history below, audit trail {block.auditTrail ? 'on' : 'off'}.</p>
                   {block.ai && (
                     <>
@@ -74,8 +74,8 @@ export function Catalog() {
                       <p><strong>DoD Responsible AI.</strong> Responsible <StatusPill value={block.ai.rai.responsible} /> Equitable <StatusPill value={block.ai.rai.equitable} /> Traceable <StatusPill value={block.ai.rai.traceable} /> Reliable <StatusPill value={block.ai.rai.reliable} /> Governable <StatusPill value={block.ai.rai.governable} /></p>
                     </>
                   )}
-                  {block.composedOf && (
-                    <p><strong>Made of.</strong> {block.composedOf.map((id) => state.blocks.find((item) => item.id === id)?.name || id).join(', ')}.</p>
+                  {block.dependencies?.length > 0 && (
+                    <p><strong>Pinned dependencies.</strong> {block.dependencies.map(({ id, version }) => `${id}@${version}`).join(', ')}.</p>
                   )}
                   <h3>Change history</h3>
                   <ul className="history">

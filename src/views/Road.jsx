@@ -15,22 +15,22 @@ const LAYERS = [
   {
     id: 'identity',
     name: 'Identity and security',
-    line: 'Every app runs as the badge on the road. An app does not pick its own user.',
+    line: 'A simulated badge provides the role and station context. Production requires enterprise identity and server-side policy.',
   },
   {
     id: 'data',
     name: 'Governed data',
-    line: 'People, tools, materials, parts, jobs, and stations are one ontology. Apps read it. They do not copy it.',
+    line: 'The prototype links typed fixture records for people, tools, materials, work and stations.',
   },
   {
     id: 'models',
     name: 'Models and token budgets',
-    line: 'Patterns call a named model. Spend is metered to the team, not hidden in a side account.',
+    line: 'Default patterns use local rules. A proposed model gateway would enforce approved models and team budgets.',
   },
   {
     id: 'logging',
     name: 'Logging and cost',
-    line: 'Reads, releases, and submissions are logged. Cost is an example rate so IT can see the shape of the bill.',
+    line: 'The prototype records selected local actions and illustrates cost from an assumed rate.',
   },
 ];
 
@@ -41,18 +41,15 @@ export function Road({ onOpenApp }) {
   const tokens = state.apps.filter((app) => app.status !== 'archived').reduce((sum, app) => sum + appTokens(app, state.blocks).week, 0);
   const jobs = state.jobs.filter((job) => job.station === persona.station);
   const feeds = feedsFor(jobs);
-  const expired = feeds.tools.filter((tool) => !tool.ok).length;
-  const short = feeds.parts.filter((part) => !part.ok).length;
+  const toolGaps = feeds.tools.filter((tool) => !tool.ok).length;
+  const kitGaps = feeds.parts.filter((part) => !part.ok).length;
 
   return (
     <div className="page">
       <header className="page-head">
         <p className="kicker">Paved road</p>
-        <h1>Every floor app runs on a road IT owns.</h1>
-        <p className="lede">
-          Floor teams will build tools. The choice is whether they build on a road you can see, or in a side channel you cannot.
-          Commons is that road: identity, a shared ontology, metered models, and a log. Approved blocks already carry the standards, so a new app inherits them.
-        </p>
+        <h1>Corporate IT paved road</h1>
+        <p className="lede">Production services would provide identity, a governed semantic layer, model access and audit evidence. Each pinned block has a reviewed scope and each application version has its own governance decision.</p>
       </header>
 
       <section className="road-apps">
@@ -102,7 +99,7 @@ export function Road({ onOpenApp }) {
                 )}
                 {layer.id === 'data' && (
                   <div>
-                    <p className="quiet">These are the same records the release gate reads. Toggle a gap on the gate and the tool or kit status here moves with it.</p>
+                    <p className="quiet">The readiness gate reads these synthetic records. Authorized scenario actions update the evidence shown here.</p>
                     <div className="onto">
                       <Feed title="People" items={PEOPLE.map((person) => `${person.name} · ${person.qual}${person.current ? '' : ' · lapsed'}`)} />
                       <Feed title={`Tools at ${persona.station}`} items={feeds.tools.map((tool) => `${tool.job} · ${tool.text}`)} />
@@ -111,7 +108,7 @@ export function Road({ onOpenApp }) {
                       <Feed title="Stations" items={STATIONS.map((station) => `${station.id} · ${station.name}`)} />
                       <Feed title="Drawings" items={feeds.drawings.map((drawing) => `${drawing.job} · ${drawing.text}`)} />
                     </div>
-                    <p className="quiet">{expired} tools expired and {short} kits short at {persona.station}, from the live example jobs.</p>
+                    <p className="quiet">{toolGaps} tool checks and {kitGaps} kit checks are blocked at {persona.station} in this synthetic snapshot.</p>
                   </div>
                 )}
                 {layer.id === 'models' && (

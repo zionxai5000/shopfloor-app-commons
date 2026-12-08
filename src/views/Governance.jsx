@@ -6,24 +6,30 @@ import {
   dataTouched,
   exampleCost,
   promotionReadiness,
-  suggestArchive,
   teamSpend,
 } from '../model.js';
 import { useDemo } from '../demo-context.jsx';
-import { DaysNote, InheritPanel } from '../ui.jsx';
+import { InheritPanel } from '../ui.jsx';
+import { archiveEligibility, validAppApproval, validAppPromotion, validateManifest } from '../governance.js';
 
 export function Governance() {
   const { state, approveBlock, rejectBlock } = useDemo();
   const [selectedId, setSelectedId] = useState('app-kit-gate');
+  const [notice, setNotice] = useState('');
   const selected = state.apps.find((app) => app.id === selectedId) || state.apps[0];
-  const report = useMemo(() => (selected ? assess(selected.blockIds, state.blocks) : null), [selected, state.blocks]);
+  const report = useMemo(() => (selected ? assess(selected, state.blocks) : null), [selected, state.blocks]);
   const readiness = useMemo(() => (selected ? promotionReadiness(selected, state.blocks) : null), [selected, state.blocks]);
   const spend = teamSpend(state.apps, state.blocks);
   const queue = state.blocks.filter((block) => block.status === 'in-review');
-  const promoted = state.apps.filter((app) => app.status === 'promoted').length;
+  const promoted = state.apps.filter((app) => app.status === 'promoted' && validAppPromotion(app) && validateManifest(app, state.blocks).ok).length;
   const archived = state.apps.filter((app) => app.status === 'archived').length;
-  const suggested = state.apps.filter(suggestArchive).length;
-  const active = state.apps.filter((app) => app.status !== 'archived').length;
+  const suggested = state.apps.filter((app) => archiveEligibility(app, state).ok).length;
+  const active = state.apps.filter((app) => app.status !== 'archived' && validateManifest(app, state.blocks).ok).length;
+
+  function decide(id, decision) {
+    const result = decision === 'approve' ? approveBlock(id) : rejectBlock(id);
+    setNotice(result?.ok ? `Synthetic catalog ${decision === 'approve' ? 'approval' : 'rejection'} recorded.` : result?.errors?.join(' ') || 'The catalog review was blocked.');
+  }
 
   return (
     <div className="page">
@@ -38,13 +44,13 @@ export function Governance() {
       <div className="metrics">
         <article><span>Apps on the road</span><strong>{active}</strong><em>{promoted} promoted · {archived} archived</em></article>
         <article><span>Archive suggested</span><strong>{suggested}</strong><em>Quiet 30 days or more</em></article>
-        <article><span>Blocks in review</span><strong>{queue.length}</strong><em>Not inherited until approved</em></article>
-        <article><span>Promoted</span><strong>{promoted}</strong><em>Hardened, shared, supported</em></article>
+        <article><span>Blocks in review</span><strong>{queue.length}</strong><em>Awaiting synthetic IT review</em></article>
+        <article><span>Promoted</span><strong>{promoted}</strong><em>Synthetic approval evidence recorded</em></article>
       </div>
 
       <section className="card" data-testid="checks-compare" data-tour="governance">
         <div className="toolbar">
-          <h2>Checks inherited vs. new checks needed</h2>
+          <h2>Catalog evidence and application gaps</h2>
           <label className="field inline">
             <span className="sr">App</span>
             <select value={selected?.id} onChange={(event) => setSelectedId(event.target.value)} aria-label="App for the check comparison">
@@ -52,12 +58,12 @@ export function Governance() {
             </select>
           </label>
         </div>
-        <DaysNote />
-        {report && <InheritPanel report={report} leftTitle="Checks inherited" rightTitle="New checks needed" />}
+        <p>Framework mappings are illustrative. The prototype checks declared scope and manifest integrity.</p>
+        {report && <InheritPanel report={report} leftTitle="Scoped catalog evidence" rightTitle="Open app checks" />}
         {readiness && (
           <div className="promo-line">
             <h3>Promotion gate</h3>
-            <p>Promotion requires an owner, a version, an audit trail, and passing inherited checks.</p>
+            <p>Promotion also requires synthetic IT approval bound to the exact version and station. {validAppApproval(selected) ? 'Review recorded.' : 'Review pending.'}</p>
             <ul className="inline-checks">
               {readiness.checks.map((check) => (
                 <li key={check.id} className={check.met ? 'met' : 'open'}>{check.label}: {check.detail}</li>
@@ -67,8 +73,8 @@ export function Governance() {
         )}
       </section>
 
-      <h2>Token spend</h2>
-      <p className="quiet">Example rate ${EXAMPLE_TOKEN_RATE} per million tokens. Patterns here run on rules; the figures estimate a metered call.</p>
+      <h2>Modeled token demand</h2>
+      <p className="quiet">Weekly opens × modeled tokens per distinct AI pattern, at an example rate of ${EXAMPLE_TOKEN_RATE} per million tokens. The deterministic demo records zero live model usage.</p>
       <div className="budget-list">
         {spend.map((team) => {
           const pct = Math.min(100, Math.round((team.spent / team.budget) * 100));
@@ -92,14 +98,14 @@ export function Governance() {
               <th>Team</th>
               <th>Data touched</th>
               <th>Blocks</th>
-              <th>Tokens / week</th>
-              <th>Inherited</th>
-              <th>New checks</th>
+              <th>Modeled weekly tokens</th>
+              <th>Evidence entries</th>
+              <th>Open checks</th>
             </tr>
           </thead>
           <tbody>
             {state.apps.map((app) => {
-              const appReport = assess(app.blockIds, state.blocks);
+              const appReport = assess(app, state.blocks);
               const tokens = appTokens(app, state.blocks).week;
               return (
                 <tr key={app.id} className={app.id === selected?.id ? 'selected-row' : ''}>
@@ -118,8 +124,9 @@ export function Governance() {
       </div>
 
       <section className="card">
-        <h2>Approval queue</h2>
+        <h2>Synthetic IT review queue</h2>
         {queue.length === 0 && <p>No blocks are waiting. A published combination will land here.</p>}
+        {notice && <p className="notice" role="status">{notice}</p>}
         <ul className="queue">
           {queue.map((block) => (
             <li key={block.id}>
@@ -127,11 +134,11 @@ export function Governance() {
                 <strong>{block.name}</strong>
                 <p>{block.summary}</p>
                 <p className="quiet">Owner {block.owner} · v{block.version} · {(block.isa95 || []).join(', ')} · {block.cui ? 'CUI, AC and AU proposed' : 'Not CUI'}</p>
-                <p className="quiet">Not inherited until you approve it.</p>
+                <p className="quiet">Pending blocks are excluded from application manifests.</p>
               </div>
               <div className="row-actions">
-                <button type="button" className="btn small primary" data-testid={`approve-${block.id}`} onClick={() => approveBlock(block.id)}>Approve</button>
-                <button type="button" className="btn small ghost" data-testid={`reject-${block.id}`} onClick={() => rejectBlock(block.id)}>Reject</button>
+                <button type="button" className="btn small primary" data-testid={`approve-${block.id}`} onClick={() => decide(block.id, 'approve')}>Approve as IT reviewer</button>
+                <button type="button" className="btn small ghost" data-testid={`reject-${block.id}`} onClick={() => decide(block.id, 'reject')}>Reject as IT reviewer</button>
               </div>
             </li>
           ))}

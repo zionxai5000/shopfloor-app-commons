@@ -194,7 +194,7 @@ a { color: var(--blue); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .findings { display: grid; gap: 8px; }
 .findings li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.findings li.done { opacity: 0.55; }
+.findings li.done { background: var(--paper); border-radius: 5px; padding-inline: 8px; }
 .note { background: var(--paper); border-radius: 10px; padding: 10px; }
 .checks label { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
 .generic { display: grid; gap: 12px; }
@@ -204,7 +204,7 @@ a { color: var(--blue); }
 .table { width: 100%; border-collapse: collapse; background: var(--white); border-radius: 12px; overflow: hidden; }
 .table th, .table td { text-align: left; padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 0.95rem; }
 .table th { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-.muted-row { opacity: 0.6; }
+.muted-row { background: var(--paper); }
 .selected-row { background: #f7f3ea; }
 .linkish { border: 0; background: none; padding: 0; color: var(--blue); font-weight: 600; text-align: left; }
 .stale { color: var(--amber); font-size: 0.85rem; margin-top: 4px; }
