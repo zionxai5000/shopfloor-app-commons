@@ -1,0 +1,301 @@
+.commons-arch {
+  --arch-bg: #181b1c;
+  --arch-tile: #222728;
+  --arch-text: #faf9f5;
+  --arch-dim: #c3c8c6;
+  --arch-line: #495150;
+  --arch-accent: #f48a51;
+  --arch-link: #a8b1ae;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.commons-arch-board {
+  padding: clamp(14px, 3.2cqi, 36px);
+  color: var(--arch-text);
+  background-color: var(--arch-bg);
+  background-image: radial-gradient(#454b4a 0.6px, transparent 0.6px);
+  background-size: 17px 17px;
+  border: 1px solid var(--arch-bg);
+  border-radius: 20px;
+}
+
+.commons-arch-lane > h2,
+.commons-arch-lane-heading {
+  margin: 0 0 11px;
+  padding: 0 0 7px;
+  border-bottom: 1px solid var(--arch-line);
+}
+
+.commons-arch-lane-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.commons-arch-lane h2 {
+  color: var(--arch-dim);
+  font: 600 0.75rem/1.35 var(--mono, ui-monospace, monospace);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.commons-arch-lane-heading h2,
+.commons-arch-lane-heading p {
+  margin: 0;
+}
+
+.commons-arch-lane-heading p {
+  color: var(--arch-dim);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.commons-arch-flow {
+  --arrow-column: clamp(22px, 3.2cqi, 46px);
+  display: grid;
+  align-items: stretch;
+}
+
+.commons-arch-flow--build {
+  grid-template-columns: repeat(3, minmax(0, 1fr) var(--arrow-column)) minmax(0, 1fr);
+}
+
+.commons-arch-flow--run {
+  grid-template-columns: repeat(2, minmax(0, 1fr) var(--arrow-column)) minmax(0, 1fr);
+  grid-template-areas: "registry review monitoring observe execution";
+}
+
+.commons-arch-flow--foundation {
+  grid-template-columns: repeat(2, minmax(0, 1fr) var(--arrow-column)) minmax(0, 1fr);
+  grid-template-areas: "paved-road policy semantic source integrations";
+}
+
+.commons-arch-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 91px;
+  padding: 12px 14px;
+  border: 1px solid #63706d;
+  border-radius: 9px;
+  text-align: left;
+  line-height: 1.3;
+  color: var(--arch-text);
+  background: var(--arch-tile);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.commons-arch-node:hover {
+  border-color: var(--arch-accent);
+  background: #32312d;
+}
+
+.commons-arch-node:focus-visible {
+  outline: 2px solid var(--arch-accent);
+  outline-offset: 3px;
+}
+
+.commons-arch-node[aria-current] {
+  border-color: var(--arch-accent);
+  background: #392a23;
+  box-shadow: inset 3px 0 0 var(--arch-accent);
+}
+
+.commons-arch-node-title {
+  display: block;
+  font-weight: 680;
+  font-size: clamp(1rem, 1.8cqi, 1.3rem);
+  line-height: 1.15;
+}
+
+.commons-arch-node-summary {
+  margin-top: 6px;
+  color: var(--arch-dim);
+  font-size: 0.87rem;
+}
+
+.commons-arch-node--execution { grid-area: execution; }
+.commons-arch-arrow--observe { grid-area: observe; }
+.commons-arch-node--monitoring { grid-area: monitoring; }
+.commons-arch-arrow--review { grid-area: review; }
+.commons-arch-node--registry { grid-area: registry; }
+.commons-arch-node--paved-road { grid-area: paved-road; }
+.commons-arch-arrow--policy { grid-area: policy; }
+.commons-arch-node--semantic { grid-area: semantic; }
+.commons-arch-arrow--source { grid-area: source; }
+.commons-arch-node--integrations {
+  grid-area: integrations;
+  border-style: dashed;
+}
+
+.commons-arch-arrow {
+  --arrow-angle: 0deg;
+  display: grid;
+  min-width: 22px;
+  min-height: 22px;
+  place-items: center;
+  align-self: center;
+  justify-self: center;
+  color: var(--arch-link);
+}
+
+.commons-arch-arrow > span {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 2px;
+  transform: rotate(var(--arrow-angle));
+  background: currentColor;
+}
+
+.commons-arch-arrow > span::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  border-width: 2px 2px 0 0;
+  border-style: solid;
+  border-color: currentColor;
+  transform: rotate(45deg);
+}
+
+.commons-arch-arrow--left { --arrow-angle: 180deg; }
+.commons-arch-arrow--down { --arrow-angle: 90deg; }
+.commons-arch-arrow--up { --arrow-angle: -90deg; }
+
+.commons-arch-handoff {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 4px;
+  min-height: 39px;
+  margin-right: calc(12.5% - 11px);
+  color: var(--arch-accent);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.commons-arch-handoff .commons-arch-arrow {
+  color: inherit;
+}
+
+.commons-arch-handoff--context {
+  margin-right: calc(16.67% - 11px);
+}
+
+.commons-arch--compact .commons-arch-board {
+  padding: clamp(12px, 2.2cqi, 23px);
+}
+
+.commons-arch--compact .commons-arch-node {
+  min-height: 74px;
+  padding: 9px 10px;
+}
+
+.commons-arch-maturity {
+  display: inline-block;
+  margin-bottom: 1rem;
+  border: 1px solid #e6bda6;
+  border-radius: 5px;
+  padding: 4px 8px;
+  background: #fff2e9;
+  color: #753416;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.commons-arch-detail {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.commons-arch-detail > div {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #deded8;
+}
+
+.commons-arch-detail > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.commons-arch-detail dt {
+  margin: 0 0 3px;
+  color: #262c2c;
+  font-weight: 700;
+}
+
+.commons-arch-detail dd {
+  margin: 0;
+  color: #343939;
+  line-height: 1.42;
+}
+
+@container (max-width: 39rem) {
+  .commons-arch-flow {
+    --arrow-column: 26px;
+    grid-template-columns: minmax(0, 1fr) var(--arrow-column) minmax(0, 1fr);
+  }
+
+  .commons-arch-flow--build {
+    grid-template-areas:
+      "people discover catalog"
+      ". . select"
+      "validation submit compose";
+  }
+
+  .commons-arch-node--people { grid-area: people; }
+  .commons-arch-arrow--discover { grid-area: discover; }
+  .commons-arch-node--catalog { grid-area: catalog; }
+  .commons-arch-arrow--select { grid-area: select; --arrow-angle: 90deg; }
+  .commons-arch-node--compose { grid-area: compose; }
+  .commons-arch-arrow--submit { grid-area: submit; --arrow-angle: 180deg; }
+  .commons-arch-node--validation { grid-area: validation; }
+
+  .commons-arch-flow--run {
+    grid-template-areas:
+      "execution observe monitoring"
+      ". . review"
+      ". . registry";
+  }
+
+  .commons-arch-arrow--observe { --arrow-angle: 0deg; }
+  .commons-arch-arrow--review { --arrow-angle: 90deg; }
+
+  .commons-arch-flow--foundation {
+    grid-template-areas:
+      "paved-road . integrations"
+      "policy . source"
+      "semantic semantic semantic";
+  }
+
+  .commons-arch-arrow--policy,
+  .commons-arch-arrow--source { --arrow-angle: 90deg; }
+
+  .commons-arch-handoff {
+    justify-content: start;
+    margin: 0 0 0 calc(25% - 24px);
+  }
+
+  .commons-arch-handoff > span:first-child {
+    order: 1;
+  }
+
+  .commons-arch-node {
+    min-height: 76px;
+    padding: 8px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commons-arch-node { transition: none; }
+}

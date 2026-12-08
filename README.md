@@ -1,86 +1,42 @@
-# Shop-floor app commons
+# Shop-floor App Commons
 
-A public prototype of a governed shop-floor app commons: floor teams build on a paved road IT owns, and the things that get used are promoted.
+[Open the demo](https://zionxai5000.github.io/shopfloor-app-commons/)
 
-**Live demo:** https://zionxai5000.github.io/shopfloor-app-commons/
+Commons demonstrates how a manufacturing team could compose and support local shop-floor applications using approved components, shared data definitions and a governed application lifecycle. ArsenalOS and Forge appear as proposed enterprise integration points. Existing MES, PLM, ERP and QMS platforms retain their authority.
 
-**Example data, not real shipyard data.** Standards tags are **illustrative, not a compliance certification.**
+## Explore the prototype
 
-## The problem
+- **Architecture** opens a map of the request, approved catalog, composition, validation, execution, monitoring and registry. Select any component for its interfaces, controls, dependencies and production boundary.
+- **Guided demo** runs a clean, deterministic, four-minute synthetic scenario. Use Next and Previous to move through it, Presenter notes for talking points, and Reset walkthrough to replay it.
+- **Advanced exploration** includes the existing catalog, builder, station board, Gemba findings, registry, governance and standards views. Changes in this mode persist in this browser. Use Reset demo data to restore the fixtures.
 
-Floor teams can assemble a tool in an afternoon. Most of those tools never share a definition of a job, a tool, or a person. They spend model tokens, they diverge, and they die when the author rotates off the station. Corporate IT still owns identity, data, and cost, but cannot see the work.
-
-## The idea
-
-Give the floor a catalog of approved blocks and a road those blocks already run on.
-
-- Let them build, from a preset or from a sentence.
-- Register every app with an owner, a station, and a Lean value signal.
-- Promote what should be supported. Archive what has been quiet for 30 days.
-- IT reviews the composition, not a blank sheet, because checks are inherited from blocks that were already approved. That is why review is days, not weeks.
-
-## What you can walk through
-
-1. **Paved road.** Identity, a governed ontology (people, tools, materials, parts, jobs, stations), models and token budgets, logging and cost. Every app sits on it.
-2. **Block catalog.** Fifteen approved blocks across data connectors, AI patterns, and UI templates, plus one waiting in review. Each has an owner, a version, approval status, and a used-by count.
-3. **Builder.** Presets, or a blank prompt such as “show me which jobs at my station are missing parts or tools.” Default matching is deterministic and explains why each block was chosen. Optional Live AI mode sends the prompt to an OpenAI-compatible endpoint. The key stays in the tab’s session storage and is never written into the demo data.
-4. **Running apps.** The Kit-Staging Release Gate holds about a dozen jobs. A job is Ready only when the tool is calibrated, fasteners and parts are kitted, the drawing is confirmed, and a qualified mechanic is assigned. Otherwise it names the exact gap, for example “Drill DR-114 calibration expired.” Toggles clear the gap. Idle minutes, wait time, flow, and first-time-right are shown against a no-gate baseline as an illustrative example estimate. A Gemba finding log turns a walk note into a backlog item with an owner and a due date.
-5. **Publish as a block.** A combination can be submitted for review and then appears in the catalog with you as owner. It is not inherited until IT approves it.
-6. **Registry.** Owner, station, users, weekly use, and a Lean value metric. Fork to another station, promote, or archive. Apps unused 30 days or more are flagged. Lineage shows forks and contributions.
-7. **IT governance.** Every app, the data and blocks it touches, token spend by team, the approval queue, promoted and archived counts, and checks inherited versus new checks needed.
-8. **Standards.** One line each for ISA-95, NIST AI RMF, NIST SP 800-171 / CMMC Level 2, ISO 9001 / AS9100, ISO/IEC 42001, and DoD Responsible AI, plus coverage across the catalog.
-9. **Demo tour.** Five steps: prompt, blocks, the running gate, registry, IT view.
-
-State lives in `localStorage`. **Reset demo** restores the example data. There is no login and no server.
-
-## Standards carried on each block
-
-| Framework | What the prototype shows |
+| Time | Demonstration |
 | --- | --- |
-| ISA-95 | L0 shop floor, L1–L2 control, L3 MES, L4 ERP. Approved blocks do not write L0 or L1. |
-| NIST AI RMF | Govern, Map, Measure, Manage, and a risk tier on AI blocks. Measure is partial: there is no error rate here. |
-| NIST SP 800-171 / CMMC Level 2 | A CUI flag mapped to two example families: Access Control and Audit & Accountability. |
-| ISO 9001 / AS9100 | Owner, version, change history, and an audit trail. |
-| ISO/IEC 42001 | Policy, impact, operations, and performance evaluation on AI blocks. |
-| DoD Responsible AI | Responsible, Equitable, Traceable, Reliable, Governable. |
+| 0:00–0:30 | Start with a scheduled frame splice operation at KS-04. Ask what evidence a mechanic needs to begin. |
+| 0:30–1:00 | Trace the request through the map. Point out the shared paved road and proposed enterprise boundary. |
+| 1:00–1:40 | Compose the gate from approved blocks. Show the versions used by the composition. |
+| 1:40–2:20 | Open the flagged operation. Explain why DR-114’s expired calibration blocks operational readiness. |
+| 2:20–3:00 | Assign the compatible DR-208 as the simulated tool crib. Show the recalculated decision and the separate manufacturing release boundary. |
+| 3:00–3:35 | Register the manifest, record an independent simulated IT review and promote the version. |
+| 3:35–4:00 | Identify the events needed to measure queue time, time to resolve exceptions and first-pass results. |
 
-Promotion requires an owner, a version, an audit trail, and passing inherited checks. Apps that include an AI block with an open Measure or Reliable item cannot be promoted until that gap is closed. That behavior is part of the demo, not an assessment.
+## Boundaries
 
-## Run locally
+The prototype uses synthetic manufacturing records, policy decisions and reviewing personas. The site has no enterprise authentication or production backend. Control mappings illustrate prospective review evidence. Formal manufacturing release remains an authorized process in the relevant enterprise system. Manufacturing estimates use fixture assumptions and the app does not report measured savings.
 
-```bash
-npm install
+The default walkthrough runs without an AI account, keys or network requests after the assets load. Advanced Builder can optionally request AI composition suggestions. Its key is held in memory. Composition and promotion still use deterministic checks, and AI has no release authority.
+
+A production implementation would require enterprise identity, RBAC and ABAC, server-side validation, a governed ontology, managed model and API gateways, approved connectors, event contracts, observability, durable audit, and controlled CI/CD. Palantir Ontology and Databricks are candidate integration technologies.
+
+## Verify locally
+
+```sh
+npm ci
 npm run check
+npm run build
+npx playwright install chromium
+PLAYWRIGHT_BUNDLED_CHROMIUM=1 npm run axe
 npm run dev
 ```
 
-Open the URL Vite prints (the site uses relative asset paths, so the dev server root is correct).
-
-```bash
-npm run build
-npm run preview
-```
-
-## Screenshots
-
-The shots below are from the running prototype.
-
-![Paved road](docs/screenshots/road.png)
-
-![Block catalog](docs/screenshots/catalog.png)
-
-![Builder with inherited controls](docs/screenshots/builder.png)
-
-![Kit-staging release gate](docs/screenshots/gate.png)
-
-![Gemba finding log](docs/screenshots/gemba.png)
-
-![Registry and lineage](docs/screenshots/registry.png)
-
-![IT governance](docs/screenshots/governance.png)
-
-![Standards coverage](docs/screenshots/standards.png)
-
-## Prototype limits
-
-This is a static walkthrough. Figures, control tags, and token costs are example estimates. Nothing here certifies a control, a person, or a yard.
+Browser checks exercise the built app and include automated axe accessibility scans. The same build uses relative asset paths for GitHub Pages. The Pages workflow validates pull requests and publishes validated pushes to `main`.

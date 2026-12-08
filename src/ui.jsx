@@ -1,25 +1,29 @@
-import { useEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 export function Modal({ title, onClose, children, footer }) {
-  useEffect(() => {
-    const onKey = (event) => {
-      if (event.key === 'Escape') onClose();
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    const trigger = document.activeElement;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
 
   return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
-        <header className="modal-head">
-          <h2>{title}</h2>
-          <button type="button" className="btn ghost small" onClick={onClose}>Close</button>
-        </header>
-        <div className="modal-body">{children}</div>
-        {footer && <footer className="modal-foot">{footer}</footer>}
-      </div>
-    </div>
+    <dialog className="commons-legacy-dialog" aria-label={title} ref={ref} onCancel={(event) => {
+      event.preventDefault();
+      onClose();
+    }}>
+      <header className="modal-head">
+        <h2>{title}</h2>
+        <button type="button" className="btn ghost small" onClick={onClose}>Close</button>
+      </header>
+      <div className="modal-body">{children}</div>
+      {footer && <footer className="modal-foot">{footer}</footer>}
+    </dialog>
   );
 }
 
@@ -62,7 +66,7 @@ export function InheritPanel({ report, leftTitle = 'Inherited controls', rightTi
       <section data-testid="remaining-gaps">
         <h3>{rightTitle} <span className="count">{report.gaps.length}</span></h3>
         {report.gaps.length === 0 ? (
-          <p className="clear-gap">No remaining gaps. Every applicable check on this composition is inherited from approved blocks.</p>
+          <p className="clear-gap">The simulated control mapping shows no open gaps. Review the manifest and scope before promoting.</p>
         ) : (
           <ul className="check-list gaps">
             {report.gaps.map((item) => (
@@ -81,7 +85,7 @@ export function InheritPanel({ report, leftTitle = 'Inherited controls', rightTi
 export function DaysNote() {
   return (
     <p className="days-note">
-      Review covers the remaining gaps only. Inherited controls were accepted when the block was approved, which is why a composition review takes days, not weeks.
+      Block evidence applies to the approved version and scope. Reviewers still verify the application’s dependencies, permissions and open gaps.
     </p>
   );
 }

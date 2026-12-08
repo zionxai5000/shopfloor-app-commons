@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { EXAMPLE_PROMPT, PRESETS, assess, blockMap, matchIntent } from '../model.js';
-import { clearLlmConfig, loadLlmConfig, pickBlocks, saveLlmConfig } from '../ai.js';
+import { loadLlmConfig, pickBlocks } from '../ai.js';
 import { useDemo } from '../demo-context.jsx';
-import { DaysNote, InheritPanel, Modal } from '../ui.jsx';
+import { validateManifest } from '../manifest.js';
+import { InheritPanel, Modal } from '../ui.jsx';
 
-export function Builder({ tourStep, tourNonce, onOpen }) {
-  const { state, ensureApp, publishBlock } = useDemo();
+export function Builder({ onOpen }) {
+  const { state, registerApp, submitPlanBlock } = useDemo();
   const [prompt, setPrompt] = useState('');
   const [station, setStation] = useState('KS-04');
   const [plan, setPlan] = useState(null);
@@ -19,23 +20,8 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
   const [draftAbout, setDraftAbout] = useState('');
   const [publishError, setPublishError] = useState('');
 
-  useEffect(() => {
-    if (tourStep === 0 && tourNonce) {
-      setPrompt('');
-      setPlan(null);
-      setNotice('');
-      setStation('KS-04');
-    }
-  }, [tourStep, tourNonce]);
-
-  useEffect(() => {
-    if (tourStep !== 1 || !tourNonce) return;
-    const next = { ...matchIntent(EXAMPLE_PROMPT), station: 'KS-04' };
-    setStation('KS-04');
-    setPrompt(EXAMPLE_PROMPT);
-    setNotice('');
-    setPlan(next);
-  }, [tourStep, tourNonce]);
+  const liveRequest = useRef(null);
+  useEffect(() => () => liveRequest.current?.abort(), []);
 
   useEffect(() => {
     if (!plan) return undefined;
@@ -50,7 +36,12 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
   }, [plan]);
 
   const blocks = blockMap(state.blocks);
-  const report = useMemo(() => (plan ? assess(plan.blockIds, state.blocks) : null), [plan, state.blocks]);
+  const validation = useMemo(() => plan
+    ? validateManifest({ ...plan, station }, state.blocks, { allowUnpinned: true })
+    : null, [plan, station, state.blocks]);
+  const report = useMemo(() => plan
+    ? assess({ ...plan, station, manifest: validation.manifest }, state.blocks)
+    : null, [plan, station, state.blocks, validation]);
 
   async function assemble(nextPrompt, preset) {
     const text = (nextPrompt ?? prompt).trim();
@@ -58,6 +49,8 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
       setNotice('Write a prompt, or start from a preset.');
       return;
     }
+    liveRequest.current?.abort();
+    setBusy(false);
     setNotice('');
     if (preset) {
       setPlan({ ...preset.build(text, 'preset'), station });
@@ -72,23 +65,36 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
       setNotice('Live AI is on, but there is no key in this tab. Showing the deterministic match instead.');
       return;
     }
+    const request = new AbortController();
+    liveRequest.current = request;
     setBusy(true);
     try {
-      const picked = await pickBlocks({ ...llm, prompt: text, catalog: state.blocks });
-      setPlan({ ...picked, station });
-      setNotice('Blocks chosen by the live model. Controls are still read from the catalog, not from the model.');
+      const picked = await pickBlocks({
+        ...llm, prompt: text, catalog: state.blocks, optIn: true, signal: request.signal,
+      });
+      if (request.signal.aborted) return;
+      const suggestion = { ...picked, station };
+      const checked = validateManifest(suggestion, state.blocks, { allowUnpinned: true });
+      if (!checked.ok) throw new Error('The live suggestion did not pass catalog validation.');
+      setPlan(suggestion);
+      setNotice('Live suggestion. Application validation uses the catalog and station policy.');
     } catch (error) {
+      if (request.signal.aborted) return;
       setPlan({ ...matchIntent(text), station });
       setNotice(`${error.message} Showing the deterministic match instead.`);
     } finally {
-      setBusy(false);
+      if (liveRequest.current === request) {
+        liveRequest.current = null;
+        setBusy(false);
+      }
     }
   }
 
   function openApp() {
     if (!plan) return;
-    const id = ensureApp({ ...plan, station });
-    onOpen(id);
+    const result = registerApp({ ...plan, station });
+    if (result.ok) onOpen(result.id);
+    else setNotice(result.errors.join(' '));
   }
 
   function submitPublish(event) {
@@ -101,15 +107,16 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
       setPublishError('Name the block and say what it does.');
       return;
     }
-    const appId = ensureApp({ ...plan, station });
-    publishBlock({
+    const publication = submitPlanBlock({ ...plan, station }, {
       name: draftName.trim(),
       description: draftAbout.trim(),
-      blockIds: plan.blockIds,
-      sourceAppId: appId,
     });
+    if (!publication.ok) {
+      setPublishError(publication.errors.join(' '));
+      return;
+    }
     setPublishOpen(false);
-    setNotice(`“${draftName.trim()}” is in the catalog as in review, and in the IT queue. Its tags are not inherited yet.`);
+    setNotice(`“${draftName.trim()}” is in the IT review queue. Only approved versions can be used.`);
   }
 
   return (
@@ -149,12 +156,14 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
               onChange={(event) => setPrompt(event.target.value)}
               placeholder={EXAMPLE_PROMPT}
               rows={4}
+              maxLength={2000}
+              disabled={busy}
               data-testid="prompt"
             />
           </label>
           <label className="field inline">
             <span>Station</span>
-            <select value={station} onChange={(event) => setStation(event.target.value)} aria-label="Station">
+            <select value={station} disabled={busy} onChange={(event) => setStation(event.target.value)} aria-label="Station">
               {['KS-04', 'KS-06', 'HB-02', 'PS-12', 'OB-01', 'WB-02'].map((id) => (
                 <option key={id} value={id}>{id}</option>
               ))}
@@ -165,28 +174,34 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
               <input
                 type="checkbox"
                 checked={live}
-                onChange={(event) => setLive(event.target.checked)}
+                onChange={(event) => {
+                  setLive(event.target.checked);
+                  if (!event.target.checked) {
+                    liveRequest.current?.abort();
+                    setLlm(loadLlmConfig());
+                  }
+                }}
                 data-testid="live-ai"
               />
               <span>Live AI mode</span>
             </label>
-            <span className="quiet">{live ? 'Sends the prompt to your OpenAI-compatible endpoint.' : 'Deterministic keyword match. Default.'}</span>
+            <span className="quiet">{live ? 'Sends the synthetic prompt and approved catalog names to the OpenAI API when you build.' : 'Deterministic keyword match. Default.'}</span>
           </div>
           {live && (
             <div className="llm-box">
-              <p>The key stays in this tab’s session storage. It is not written into the demo data and it is not in the repo.</p>
-              <label className="field">Base URL
-                <input value={llm.baseUrl} onChange={(event) => setLlm({ ...llm, baseUrl: event.target.value })} autoComplete="off" />
-              </label>
+              <p>Use example text only. The key is held in memory while this panel is enabled.</p>
+              <p>Endpoint <span className="mono">{llm.baseUrl}</span></p>
               <label className="field">Model
-                <input value={llm.model} onChange={(event) => setLlm({ ...llm, model: event.target.value })} autoComplete="off" />
+                <input value={llm.model} disabled={busy} onChange={(event) => setLlm({ ...llm, model: event.target.value })} autoComplete="off" />
               </label>
               <label className="field">API key
-                <input type="password" value={llm.apiKey} onChange={(event) => setLlm({ ...llm, apiKey: event.target.value })} autoComplete="off" data-testid="api-key" />
+                <input type="password" value={llm.apiKey} disabled={busy} onChange={(event) => setLlm({ ...llm, apiKey: event.target.value })} autoComplete="off" data-testid="api-key" />
               </label>
               <div className="row-actions">
-                <button type="button" className="btn small" onClick={() => saveLlmConfig(llm)}>Keep in this tab</button>
-                <button type="button" className="btn ghost small" onClick={() => { clearLlmConfig(); setLlm({ ...llm, apiKey: '' }); }}>Clear key</button>
+                <button type="button" className="btn ghost small" onClick={() => {
+                  liveRequest.current?.abort();
+                  setLlm(loadLlmConfig());
+                }}>Clear key</button>
               </div>
             </div>
           )}
@@ -227,15 +242,16 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
               </ol>
               {revealed >= plan.blockIds.length && report && (
                 <>
-                  <DaysNote />
                   <InheritPanel report={report} />
-                  <p className="quiet">Illustrative, not a compliance certification. Tags are read from the catalog.</p>
+                  <p className="quiet">Catalog annotations illustrate how a review might be scoped. Production controls need independent evidence.</p>
+                  {!validation.ok && <ul className="plain">{validation.errors.map((error) => <li key={error}>{error}</li>)}</ul>}
                   <div className="row-actions">
-                    <button type="button" className="btn primary" data-testid="open-app" onClick={openApp}>Open the app</button>
+                    <button type="button" className="btn primary" data-testid="open-app" disabled={!validation.ok} onClick={openApp}>Open the app</button>
                     <button
                       type="button"
                       className="btn"
                       data-testid="publish-block"
+                      disabled={!validation.ok || plan.blockIds.length < 2}
                       onClick={() => {
                         setDraftName(`${plan.appName} pattern`);
                         setDraftAbout(plan.prompt);
@@ -265,12 +281,12 @@ export function Builder({ tourStep, tourNonce, onOpen }) {
           )}
         >
           <form id="publish-form" onSubmit={submitPublish}>
-            <p>This combination goes to the IT queue. You are the owner. Until it is approved, none of its tags are inherited.</p>
+            <p>This combination goes to the IT queue. The submitting owner and catalog version are recorded. A separate reviewer evaluates approved use of the pattern.</p>
             <label className="field">Name
-              <input value={draftName} onChange={(event) => setDraftName(event.target.value)} />
+              <input value={draftName} maxLength={100} onChange={(event) => setDraftName(event.target.value)} />
             </label>
             <label className="field">What it does
-              <textarea rows={3} value={draftAbout} onChange={(event) => setDraftAbout(event.target.value)} />
+              <textarea rows={3} value={draftAbout} maxLength={1500} onChange={(event) => setDraftAbout(event.target.value)} />
             </label>
             {publishError && <p className="notice">{publishError}</p>}
           </form>

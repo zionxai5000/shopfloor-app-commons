@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  DIM_LABEL,
   IDLE_MINUTES,
   INSPECTION,
   SCHEDULE,
@@ -15,6 +14,8 @@ import {
   shiftNote,
   stationById,
 } from '../model.js';
+import { validateManifest } from '../manifest.js';
+import { DEMO_AS_OF, readinessActions } from '../readiness.js';
 import { useDemo } from '../demo-context.jsx';
 import { InheritPanel, Modal } from '../ui.jsx';
 
@@ -22,9 +23,25 @@ export function Runner({ appId, onMissing }) {
   const demo = useDemo();
   const app = demo.state.apps.find((item) => item.id === appId);
 
+  const validation = app ? validateManifest(app, demo.state.blocks) : null;
+  const runnable = ['active', 'promoted'].includes(app?.status) && validation?.ok;
+  const opened = useRef(null);
   useEffect(() => {
-    if (app) demo.touchApp(app.id);
-  }, [appId]);
+    if (runnable && opened.current !== app.id) {
+      opened.current = app.id;
+      demo.touchApp(app.id);
+    }
+  }, [app, demo, runnable]);
+
+  if (app?.status === 'archived') {
+    return (
+      <section className="page">
+        <h1>Archived application</h1>
+        <p>The registry retains the manifest and history. Execution is disabled.</p>
+        <button type="button" className="btn" onClick={onMissing}>Back to the registry</button>
+      </section>
+    );
+  }
 
   if (!app) {
     return (
@@ -35,12 +52,23 @@ export function Runner({ appId, onMissing }) {
     );
   }
 
+  if (!runnable) {
+    return (
+      <section className="page">
+        <h1>Application cannot run</h1>
+        <ul>{(validation.errors.length ? validation.errors : ['This application is unavailable for execution.']).map((error) => <li key={error}>{error}</li>)}</ul>
+        <button type="button" className="btn" onClick={onMissing}>Back to the registry</button>
+      </section>
+    );
+  }
+
+  const runtimeBlockIds = validation.expanded.map(({ id }) => id);
   return (
     <div className="page">
       <AppHead app={app} />
-      {app.runner === 'station-gate' && <StationBoard app={app} />}
+      {app.runner === 'station-gate' && <StationBoard app={app} runtimeBlockIds={runtimeBlockIds} />}
       {app.runner === 'gemba' && <Gemba app={app} />}
-      {app.runner === 'generic' && <Generic app={app} />}
+      {app.runner === 'generic' && <Generic app={app} runtimeBlockIds={runtimeBlockIds} />}
     </div>
   );
 }
@@ -53,107 +81,106 @@ function AppHead({ app }) {
       <p className="kicker">{app.runner === 'station-gate' ? 'Station board' : app.runner === 'gemba' ? 'Gemba log' : 'Floor app'} · v{app.version}</p>
       <h1>{app.name}</h1>
       <p className="lede">
-        {app.summary} Home station {station.id} {station.name}. Opened with badge {persona.name} · {persona.badge}. Scope comes from the road, not from the app.
+        {app.summary} Home station {station.id} {station.name}. Synthetic badge {persona.name} · {persona.badge}.
       </p>
       <p className="quiet">Lean signal: {app.lean}. {app.leanNote}</p>
     </header>
   );
 }
 
-function StationBoard({ app }) {
-  const { state, setCheck } = useDemo();
+function StationBoard({ app, runtimeBlockIds }) {
+  const { state, applyReadinessAction } = useDemo();
   const [filter, setFilter] = useState('all');
-  const dimensions = gateDimensions(app.blockIds);
+  const [notice, setNotice] = useState('');
   const jobs = state.jobs.filter((job) => job.station === app.station);
-  const board = useMemo(() => analyzeBoard(jobs, dimensions), [jobs, dimensions]);
-  const visible = board.rows.filter((row) => {
-    if (filter === 'ready') return row.ready;
-    if (filter === 'held') return !row.ready;
-    return true;
-  });
+  const board = analyzeBoard(jobs, gateDimensions(runtimeBlockIds));
+  const visible = board.rows.filter((row) => filter === 'all' || (filter === 'ready' ? row.ready : !row.ready));
   const feeds = feedsFor(jobs);
+
+  function resolve(jobId, action) {
+    const result = applyReadinessAction(jobId, action);
+    setNotice(result?.message || 'The synthetic action could not be applied.');
+  }
 
   return (
     <div>
+      <p className="estimate">
+        Synthetic snapshot · {DEMO_AS_OF}. This board assesses operational readiness. Formal manufacturing release remains with the authorized manufacturing and quality workflow.
+      </p>
       <div className="metrics" data-tour="board">
+        <article data-testid="metric-flow">
+          <span>Operationally ready</span>
+          <strong>{board.readyCount}/{board.rows.length}</strong>
+          <em>Snapshot count</em>
+        </article>
+        <article>
+          <span>Blocked operations</span>
+          <strong>{board.heldCount}</strong>
+          <em>At least one required check failed</em>
+        </article>
         <article data-testid="metric-idle">
-          <span>Idle minutes</span>
-          <strong>{board.idleMinutes}</strong>
-          <em>Waiting avoided vs no gate</em>
+          <span>Discovery workload</span>
+          <strong>{board.idleMinutes} min</strong>
+          <em>Illustrative modeled input</em>
         </article>
         <article data-testid="metric-wait">
-          <span>Wait time</span>
-          <strong>{board.waitMinutes}</strong>
-          <em>{board.heldCount} held × {WAIT_PER_HELD} min queue</em>
-        </article>
-        <article data-testid="metric-flow">
-          <span>Flow</span>
-          <strong>{board.readyCount} moving</strong>
-          <em>{board.heldCount} held before they stop the station</em>
-        </article>
-        <article data-testid="metric-ftr">
-          <span>First-time-right</span>
-          <strong>{board.readyCount} complete</strong>
-          <em>{board.heldCount} would start incomplete with no gate</em>
+          <span>Assumed queue burden</span>
+          <strong>{board.waitMinutes} min</strong>
+          <em>{board.heldCount} blocked × {WAIT_PER_HELD} min</em>
         </article>
       </div>
-      <p className="estimate">
-        Illustrative example estimate, not a measured result. No-gate baseline releases every job and the mechanic finds the gap at the station.
-        The gate holds the job, so those discovery minutes are not burned. Weights: tool {IDLE_MINUTES.tool}, parts {IDLE_MINUTES.parts}, drawing {IDLE_MINUTES.drawing}, mechanic {IDLE_MINUTES.mechanic}.
-      </p>
       <details className="math">
-        <summary>How the idle-minute figure is built</summary>
+        <summary>Model assumptions</summary>
+        <p>Discovery workload adds fixture weights for failed checks in the snapshot. Queue burden assigns each blocked operation a fixed delay. Overlapping delays, avoided time, measured throughput, and first-pass yield are outside these estimates.</p>
         <ul>
-          {board.dimensions.map((dim) => (
-            <li key={dim}>{board.byDim[dim].count} × {DIM_LABEL[dim].toLowerCase()} × {IDLE_MINUTES[dim]} min = {board.byDim[dim].minutes}</li>
+          {Object.entries(IDLE_MINUTES).map(([dim, minutes]) => (
+            <li key={dim}>{board.byDim[dim].count} × {board.byDim[dim].label.toLowerCase()} × {minutes} min = {board.byDim[dim].minutes} min</li>
           ))}
-          {board.dimensions.length === 0 && <li>This composition has no release conditions, so idle minutes stay at 0.</li>}
         </ul>
       </details>
       <div className="toolbar">
         {['all', 'held', 'ready'].map((key) => (
-          <button key={key} type="button" className={`btn small ${filter === key ? 'primary' : 'ghost'}`} onClick={() => setFilter(key)}>
-            {key === 'all' ? `All ${board.rows.length}` : key === 'held' ? `Not ready ${board.heldCount}` : `Ready ${board.readyCount}`}
+          <button key={key} type="button" className={`btn small ${filter === key ? 'primary' : 'ghost'}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+            {key === 'all' ? `All ${board.rows.length}` : key === 'held' ? `Blocked ${board.heldCount}` : `Ready ${board.readyCount}`}
           </button>
         ))}
       </div>
-      {board.rows.length === 0 && <p className="rail-empty">No example jobs are staged at {app.station}.</p>}
+      {notice && <p className="note" role="status">{notice}</p>}
+      {visible.length === 0 && <p className="rail-empty">{board.rows.length ? 'No operations match this filter.' : `No example jobs are staged at ${app.station}.`}</p>}
       <div className="jobs">
-        {visible.map((row) => (
-          <article key={row.id} className={`job ${row.ready ? 'ready' : 'held'}`} data-testid={`job-${row.id}`}>
-            <header>
-              <div>
-                <span className="mono">{row.id}</span>
-                <h2>{row.title}</h2>
-              </div>
-              <span className={`badge ${row.ready ? 'ready' : 'held'}`}>{row.ready ? 'Ready' : 'Not ready'}</span>
-            </header>
-            {!row.ready && (
-              <ul className="reasons">
-                {row.gaps.map((gap) => <li key={gap.dim}>{gap.reason}</li>)}
-              </ul>
-            )}
-            {row.ready && dimensions.length > 0 && <p className="ready-line">All required records confirm. The job can move.</p>}
-            <div className="segs">
-              {dimensions.map((dim) => (
-                <button
-                  key={dim}
-                  type="button"
-                  className={`seg ${row.checks[dim] ? 'on' : ''}`}
-                  aria-pressed={row.checks[dim]}
-                  data-testid={`toggle-${row.id}-${dim}`}
-                  onClick={() => setCheck(row.id, dim, !row.checks[dim])}
-                >
-                  <span>{DIM_LABEL[dim]} · {row.checks[dim] ? 'confirmed' : 'gap'}</span>
-                  <strong>{row.checks[dim] ? row.detail[dim].ok : row.detail[dim].bad}</strong>
-                </button>
-              ))}
-            </div>
-          </article>
-        ))}
+        {visible.map((row) => {
+          const actions = readinessActions(row);
+          return (
+            <article key={row.id} className={`job ${row.ready ? 'ready' : 'held'}`} data-testid={`job-${row.id}`}>
+              <header>
+                <div>
+                  <span className="mono">{row.evidence?.operation?.id || row.id} · {row.station}</span>
+                  <h2>{row.title}</h2>
+                </div>
+                <span className={`badge ${row.ready ? 'ready' : 'held'}`}>{row.ready ? 'Operationally ready' : 'Blocked'}</span>
+              </header>
+              {!row.ready && <ul className="reasons">{row.gaps.map((gap) => <li key={gap.dim}>{gap.reason}</li>)}</ul>}
+              <details className="math">
+                <summary>Readiness checks</summary>
+                <ul>
+                  {row.records.map((record) => <li key={record.dim}>{record.label} · {record.ok ? 'Confirmed' : record.reason}</li>)}
+                </ul>
+              </details>
+              {actions.length > 0 && (
+                <div className="toolbar" aria-label={`Synthetic scenario controls for ${row.id}`}>
+                  {actions.map((action) => (
+                    <button key={action.type} type="button" className="btn small" data-testid={`resolve-${row.id}-${action.dim}`} onClick={() => resolve(row.id, action)}>
+                      Simulate {action.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </article>
+          );
+        })}
       </div>
       <details className="math">
-        <summary>Records this gate is reading</summary>
+        <summary>Tool, material, engineering and people records</summary>
         <div className="onto">
           <MiniFeed title="Tools" rows={feeds.tools} />
           <MiniFeed title="Parts" rows={feeds.parts} />
@@ -196,7 +223,10 @@ function Gemba({ app }) {
       setError('A finding needs what you saw, an owner, and a due date.');
       return;
     }
-    addFinding({ ...form, text: form.text.trim(), owner: form.owner.trim() });
+    if (!addFinding({ ...form, text: form.text.trim(), owner: form.owner.trim() })) {
+      setError('Enter a valid station, severity and due date.');
+      return;
+    }
     setForm({ ...form, text: '', owner: '', due: '' });
     setError('');
   }
@@ -204,10 +234,9 @@ function Gemba({ app }) {
   return (
     <div data-tour="board">
       <div className="metrics">
-        <article><span>Flow</span><strong>{open.length}</strong><em>Open interruptions</em></article>
-        <article><span>Wait time</span><strong>{overdue}</strong><em>Past the due date</em></article>
-        <article><span>First-time-right</span><strong>{quality}</strong><em>Quality findings still open</em></article>
-        <article><span>Idle minutes</span><strong>—</strong><em>Counted on the release gate</em></article>
+        <article><span>Open findings</span><strong>{open.length}</strong><em>Station backlog</em></article>
+        <article><span>Overdue findings</span><strong>{overdue}</strong><em>Past the due date</em></article>
+        <article><span>Open quality findings</span><strong>{quality}</strong><em>Station backlog</em></article>
       </div>
       <div className="split-app">
         <form className="card" onSubmit={submit}>
@@ -273,11 +302,11 @@ function Gemba({ app }) {
   );
 }
 
-function Generic({ app }) {
+function Generic({ app, runtimeBlockIds }) {
   const { state } = useDemo();
   return (
     <div className="generic" data-tour="board">
-      {app.blockIds.map((id) => <BlockPanel key={id} id={id} app={app} state={state} />)}
+      {runtimeBlockIds.map((id) => <BlockPanel key={id} id={id} app={app} state={state} />)}
       <PublishBar app={app} />
     </div>
   );
@@ -299,31 +328,24 @@ function PanelBody({ id, app, state }) {
   const demo = useDemo();
   if (id === 'ui-kpi' || id === 'dc-jobs') {
     const jobs = state.jobs.filter((job) => job.station === app.station);
-    const dims = gateDimensions(app.blockIds);
-    const board = analyzeBoard(jobs.length ? jobs : state.jobs.filter((job) => job.station === 'KS-04'), dims.length ? dims : ['tool', 'parts']);
     if (id === 'ui-kpi') {
       return (
         <div className="metrics compact">
-          <article><span>Flow</span><strong>{board.readyCount}/{board.rows.length}</strong><em>Moving on the example board</em></article>
-          <article><span>Idle minutes</span><strong>{board.idleMinutes}</strong><em>Waiting, illustrative</em></article>
-          <article><span>First-time-right</span><strong>{board.readyCount}</strong><em>Complete on this slice</em></article>
+          <article><span>Synthetic operations</span><strong>{jobs.length}</strong><em>Scheduled at {app.station}</em></article>
+          <article><span>Registered runs</span><strong>{app.weeklyUses}</strong><em>Fixture value and local activity</em></article>
         </div>
       );
     }
-    const list = state.jobs.filter((job) => job.station === app.station);
-    return (
+    return jobs.length ? (
       <ul className="plain">
-        {(list.length ? list : state.jobs.filter((job) => job.station === 'KS-04').slice(0, 4)).map((job) => (
-          <li key={job.id}><span className="mono">{job.id}</span> {job.title}</li>
-        ))}
-        {list.length === 0 && <li className="quiet">No example jobs at {app.station}. Showing the shape of the feed.</li>}
+        {jobs.map((job) => <li key={job.id}><span className="mono">{job.id}</span> {job.title}</li>)}
       </ul>
-    );
+    ) : <p className="quiet">No example jobs at {app.station}.</p>;
   }
   if (id === 'dc-parts' || id === 'dc-tools' || id === 'dc-drawings' || id === 'dc-quals') {
     const jobs = state.jobs.filter((job) => job.station === app.station);
-    const source = jobs.length ? jobs : state.jobs.filter((job) => job.station === 'KS-04');
-    const feeds = feedsFor(source);
+    if (!jobs.length) return <p className="quiet">No example source records at {app.station}.</p>;
+    const feeds = feedsFor(jobs);
     const rows = id === 'dc-parts' ? feeds.parts : id === 'dc-tools' ? feeds.tools : id === 'dc-drawings' ? feeds.drawings : feeds.mechanics;
     return <ul className="plain">{rows.map((row) => <li key={row.job} className={row.ok ? '' : 'bad'}>{row.job}: {row.text}</li>)}</ul>;
   }
@@ -339,7 +361,7 @@ function PanelBody({ id, app, state }) {
     return <p>{open} open findings in the shared log. Open the Gemba app to add one.</p>;
   }
   if (id === 'ui-station' || id === 'ui-exception') {
-    return <p>This template is the station list. On a release-gate app it is the full board.</p>;
+    return <p>This template is the station list. In the readiness-gate app it is the full board.</p>;
   }
   return <p>{demo.state.blocks.find((block) => block.id === id)?.summary}</p>;
 }
@@ -349,7 +371,7 @@ function InspectForm() {
   const done = INSPECTION.filter((item) => state.inspection[item.id]).length;
   return (
     <div>
-      <p className="quiet">First-time-right: {done} of {INSPECTION.length} shift checks. Stored in this browser.</p>
+      <p className="quiet">Checklist completion: {done} of {INSPECTION.length} shift checks. Stored in this browser.</p>
       <ul className="checks">
         {INSPECTION.map((item) => (
           <li key={item.id}>
@@ -421,13 +443,13 @@ function ScheduleBox() {
 }
 
 function PublishBar({ app }) {
-  const { state, ensureApp, publishBlock } = useDemo();
+  const { state, submitBlock } = useDemo();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(`${app.name} pattern`);
   const [about, setAbout] = useState(app.summary);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
-  const report = useMemo(() => assess(app.blockIds, state.blocks), [app.blockIds, state.blocks]);
+  const report = useMemo(() => assess(app, state.blocks), [app, state.blocks]);
 
   function submit(event) {
     event.preventDefault();
@@ -439,16 +461,12 @@ function PublishBar({ app }) {
       setError('Name the block and say what it does.');
       return;
     }
-    const sourceId = ensureApp({
-      prompt: app.summary,
-      appName: app.name,
-      runner: app.runner,
-      blockIds: app.blockIds,
-      station: app.station,
-      reasons: [],
-    });
-    publishBlock({ name: name.trim(), description: about.trim(), blockIds: app.blockIds, sourceAppId: sourceId });
-    setDone(`“${name.trim()}” is in review. You are the owner. Tags are not inherited yet.`);
+    const result = submitBlock({ name: name.trim(), description: about.trim(), blockIds: app.blockIds, sourceAppId: app.id });
+    if (!result.ok) {
+      setError(result.errors.join(' '));
+      return;
+    }
+    setDone(`“${name.trim()}” was submitted for synthetic IT review.`);
     setOpen(false);
   }
 

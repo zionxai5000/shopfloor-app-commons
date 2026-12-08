@@ -1,3 +1,7 @@
+import { evaluateReadiness, READINESS_DIMENSIONS, seedReadinessRecords } from './readiness.js';
+
+import { catalogManifest, nonblank, validVersion, validateManifest } from './manifest.js';
+
 export const DISCLAIMER = 'Example data, not real shipyard data';
 export const CERT_DISCLAIMER = 'Illustrative, not a compliance certification.';
 
@@ -225,6 +229,7 @@ export function seedBlocks() {
       isa95: ['L3'],
       cui: true,
       touches: ['Drawings'],
+      dependencies: [{ id: 'dc-drawings', version: '2.3.4' }],
       ai: aiProfile('moderate'),
       history: [
         { version: '1.4.0', date: '2026-04-22', note: 'Refusal when the instruction has no matching sentence.' },
@@ -257,6 +262,7 @@ export function seedBlocks() {
       isa95: ['L3', 'L4'],
       cui: false,
       touches: ['Jobs'],
+      dependencies: [{ id: 'dc-jobs', version: '4.0.2' }],
       ai: aiProfile('low'),
       history: [
         { version: '0.9.3', date: '2026-07-07', note: 'What-if results stay in the session and do not write back.' },
@@ -273,6 +279,7 @@ export function seedBlocks() {
       isa95: ['L3'],
       cui: true,
       touches: ['Jobs', 'People'],
+      dependencies: [{ id: 'dc-jobs', version: '4.0.2' }],
       ai: aiProfile('low'),
       history: [
         { version: '1.3.0', date: '2026-06-28', note: 'The note quotes records; it does not add events.' },
@@ -289,6 +296,7 @@ export function seedBlocks() {
       isa95: ['L3'],
       cui: false,
       touches: ['Jobs'],
+      dependencies: [{ id: 'dc-jobs', version: '4.0.2' }],
       history: [
         { version: '2.0.0', date: '2026-05-04', note: 'Ready and not-ready states use the same row, not two tools.' },
         { version: '1.4.0', date: '2025-10-15', note: 'Layout approved for a station screen and a phone.' },
@@ -330,7 +338,7 @@ export function seedBlocks() {
       category: 'UI templates',
       owner: 'Floor design',
       version: '1.2.0',
-      summary: 'A small tile for a Lean signal: idle minutes, wait time, flow, or first-time-right.',
+      summary: 'Displays the snapshot counts and assumptions available to the composed app.',
       isa95: ['L3', 'L4'],
       cui: false,
       touches: ['Jobs'],
@@ -389,19 +397,8 @@ export function seedBlocks() {
 
 function job(id, title, station, team, flags, tool, parts, drawing, mechanic) {
   const pack = (row) => ({ name: row[0], ok: row[1], bad: row[2] });
-  return {
-    id,
-    title,
-    station,
-    team,
-    checks: {
-      tool: Boolean(flags[0]),
-      parts: Boolean(flags[1]),
-      drawing: Boolean(flags[2]),
-      mechanic: Boolean(flags[3]),
-    },
-    detail: { tool: pack(tool), parts: pack(parts), drawing: pack(drawing), mechanic: pack(mechanic) },
-  };
+  const detail = { tool: pack(tool), parts: pack(parts), drawing: pack(drawing), mechanic: pack(mechanic) };
+  return { id, title, station, team, detail, ...seedReadinessRecords(id, station, flags, detail) };
 }
 
 export function seedJobs() {
@@ -539,7 +536,7 @@ export function seedApps() {
   return [
     appRecord({
       id: 'app-kit-gate',
-      name: 'Kit-Staging Release Gate',
+      name: 'Kit-Staging Readiness Gate',
       owner: 'R. Hale',
       station: 'KS-04',
       team: 'Structural',
@@ -549,12 +546,12 @@ export function seedApps() {
       version: '1.4.0',
       blockIds: [...GATE_BLOCKS],
       runner: 'station-gate',
-      lean: 'Idle minutes',
-      leanNote: 'Waiting avoided versus a no-gate release',
-      summary: 'Holds a job until the tool, parts, drawing, and a qualified mechanic all confirm.',
+      lean: 'Blocked operations',
+      leanNote: 'Synthetic snapshot count at the readiness gate',
+      summary: 'Checks current schedule, station, tooling, kit, revision, qualifications, predecessors and holds for operational readiness.',
       history: [
         { version: '1.4.0', at: 'Sep 12', actor: 'R. Hale', event: 'Registered on the road at KS-04' },
-        { version: '1.3.0', at: 'Jun 2', actor: 'R. Hale', event: 'Added the qualification check before release' },
+        { version: '1.3.0', at: 'Jun 2', actor: 'R. Hale', event: 'Added the qualification check to operational readiness' },
       ],
     }),
     appRecord({
@@ -571,11 +568,11 @@ export function seedApps() {
       runner: 'station-gate',
       parentId: 'app-kit-gate',
       origin: 'fork',
-      lean: 'Idle minutes',
-      leanNote: 'Waiting avoided versus a no-gate release',
+      lean: 'Blocked operations',
+      leanNote: 'Synthetic snapshot count at the readiness gate',
       summary: 'Fork of the bay 4 gate, pointed at bay 6 jobs.',
       history: [
-        { version: '0.3.0', at: 'Oct 3', actor: 'T. Brooks', event: 'Forked from Kit-Staging Release Gate 1.4.0' },
+        { version: '0.3.0', at: 'Oct 3', actor: 'T. Brooks', event: 'Forked from Kit-Staging Readiness Gate 1.4.0' },
       ],
     }),
     appRecord({
@@ -628,7 +625,7 @@ export function seedApps() {
       weeklyUses: 3,
       lastUsedDaysAgo: 41,
       version: '0.4.0',
-      blockIds: ['dc-jobs', 'dc-parts', 'ui-station', 'ui-exception'],
+      blockIds: [...GATE_BLOCKS],
       runner: 'station-gate',
       lean: 'Wait time',
       leanNote: 'Jobs waiting on a short kit',
@@ -681,7 +678,7 @@ export function seedApps() {
 export function seedLogs() {
   return [
     { id: 'L1', at: 'Example shift · 06:40', message: 'Tool crib feed refreshed calibration. Drill DR-114 and torque wrench TW-08 remain expired.' },
-    { id: 'L2', at: 'Example shift · 06:42', message: 'Kit-Staging Release Gate read 12 jobs at KS-04 on badge FL-204.' },
+    { id: 'L2', at: 'Example shift · 06:42', message: 'Kit-Staging Readiness Gate read 12 jobs at KS-04 on badge FL-204.' },
     { id: 'L3', at: 'Example shift · 06:55', message: 'Coat-thickness spot check submitted for review by L. Ferreira. Checks are not inherited yet.' },
     { id: 'L4', at: 'Example shift · 07:05', message: 'Weld Map Scratchpad has had no runs in 54 days. Archive is suggested.' },
   ];
@@ -770,6 +767,7 @@ export function answerQuestion(question, wiId) {
 
 export function gateDimensions(blockIds) {
   const dims = [];
+  if (blockIds.includes('dc-jobs')) dims.push('order', 'station', 'predecessor', 'hold');
   if (blockIds.includes('dc-tools')) dims.push('tool');
   if (blockIds.includes('dc-parts')) dims.push('parts');
   if (blockIds.includes('dc-drawings')) dims.push('drawing');
@@ -777,39 +775,28 @@ export function gateDimensions(blockIds) {
   return dims;
 }
 
-export function analyzeBoard(jobs, dimensions) {
-  const dims = dimensions.length ? dimensions : [];
+export function analyzeBoard(jobs, dimensions = []) {
   const rows = jobs.map((jobRow) => {
-    const gaps = dims
-      .filter((dim) => !jobRow.checks[dim])
-      .map((dim) => ({
-        dim,
-        label: DIM_LABEL[dim],
-        reason: jobRow.detail[dim].bad,
-        minutes: IDLE_MINUTES[dim],
-      }));
+    const assessment = evaluateReadiness(jobRow, { dimensions });
     return {
       ...jobRow,
-      gaps,
-      ready: gaps.length === 0,
-      minutes: gaps.reduce((sum, gap) => sum + gap.minutes, 0),
+      ...assessment,
+      minutes: assessment.gaps.reduce((sum, gap) => sum + (IDLE_MINUTES[gap.dim] || 0), 0),
     };
   });
-  const held = rows.filter((row) => !row.ready);
-  const readyCount = rows.length - held.length;
-  const byDim = {};
-  dims.forEach((dim) => {
+  const heldCount = rows.filter((row) => !row.ready).length;
+  const byDim = Object.fromEntries(Object.keys(READINESS_DIMENSIONS).map((dim) => {
     const count = rows.filter((row) => row.gaps.some((gap) => gap.dim === dim)).length;
-    byDim[dim] = { count, minutes: count * IDLE_MINUTES[dim], label: DIM_LABEL[dim] };
-  });
+    return [dim, { count, minutes: count * (IDLE_MINUTES[dim] || 0), label: READINESS_DIMENSIONS[dim] }];
+  }));
   return {
     rows,
-    readyCount,
-    heldCount: held.length,
-    idleMinutes: held.reduce((sum, row) => sum + row.minutes, 0),
-    waitMinutes: held.length * WAIT_PER_HELD,
+    readyCount: rows.length - heldCount,
+    heldCount,
+    idleMinutes: rows.reduce((sum, row) => sum + row.minutes, 0),
+    waitMinutes: heldCount * WAIT_PER_HELD,
     byDim,
-    dimensions: dims,
+    dimensions: Object.keys(READINESS_DIMENSIONS),
   };
 }
 
@@ -825,19 +812,19 @@ export function gatePlan(prompt, source = 'rules') {
   return {
     prompt,
     source,
-    appName: 'Kit-Staging Release Gate',
+    appName: 'Kit-Staging Readiness Gate',
     runner: 'station-gate',
     blockIds: [...GATE_BLOCKS],
     presetId: 'kit-gate',
     reasons: [
-      reason('dc-jobs', 'matched', 'You asked which jobs at your station. The work-order feed is scoped by the badge, so the app cannot point at a private list.'),
+      reason('dc-jobs', 'matched', 'The station-scoped synthetic feed links work orders to operations, predecessors and hold states.'),
       reason('dc-parts', 'matched', '“Parts” is the parts and inventory feed. Fasteners count. A short bin is not ready.'),
       reason('dc-tools', 'matched', '“Tools” is the calibration tracker. A tool on the cart with an expired calibration is a named gap.'),
-      reason('dc-drawings', 'release rule', 'A release that ignores the drawing sends the mechanic to the wrong revision. The work-instruction feed is required before a job can go green.'),
-      reason('dc-quals', 'release rule', 'Ready includes a qualified mechanic. That status comes from the people record, not a name typed into the app.'),
+      reason('dc-drawings', 'readiness rule', 'The gate checks the station copy against the work order’s required released engineering revision.'),
+      reason('dc-quals', 'readiness rule', 'The assigned person must be available and qualified through the scheduled operation.'),
       reason('ui-station', 'matched', 'The answer is a go / no-go list, which is the station board template.'),
-      reason('ui-exception', 'release rule', 'The board has to show the exact gap, in the words of the record that failed.'),
-      reason('ui-kpi', 'release rule', 'The tiles carry idle minutes, wait time, flow, and first-time-right against a no-gate baseline.'),
+      reason('ui-exception', 'readiness rule', 'The board names the source check that blocked the operation.'),
+      reason('ui-kpi', 'readiness rule', 'The tiles count ready and blocked operations from the synthetic snapshot and label estimate assumptions.'),
     ],
   };
 }
@@ -854,7 +841,7 @@ export function gembaPlan(prompt, source = 'rules') {
       reason('ui-gemba', 'matched', 'A finding log is the approved way to capture a walk without a side spreadsheet. Owner and due date are required.'),
       reason('dc-jobs', 'matched', 'Findings often point at a job. The work-order feed gives them a real anchor.'),
       reason('ai-shift', 'matched', 'The shift-report writer can fold open findings into the handover. A person still sends it.'),
-      reason('ui-kpi', 'matched', 'Tiles keep flow, wait time, and first-time-right visible after the walk is over.'),
+      reason('ui-kpi', 'matched', 'Tiles count findings by backlog and due-date status after the walk.'),
     ],
   };
 }
@@ -871,13 +858,13 @@ export function inspectPlan(prompt, source = 'rules') {
       reason('ui-inspect', 'matched', 'A shift-start inspection uses the approved form, not a new checklist invented in the prompt.'),
       reason('ai-defect', 'matched', 'Anything you flag as a defect is classed by the approved pattern. No match goes to a person.'),
       reason('dc-quals', 'matched', 'The form is attributed to a qualified badge, read from the people record.'),
-      reason('ui-kpi', 'matched', 'A first-time-right tile shows how much of the form is complete.'),
+      reason('ui-kpi', 'matched', 'The checklist reports completion as a count of checks.'),
     ],
   };
 }
 
 export const PRESETS = [
-  { id: 'kit-gate', label: 'Kit-staging release gate', prompt: EXAMPLE_PROMPT, build: gatePlan },
+  { id: 'kit-gate', label: 'Kit-staging readiness gate', prompt: EXAMPLE_PROMPT, build: gatePlan },
   { id: 'gemba', label: 'Gemba finding log', prompt: 'Log gemba walk findings and turn them into backlog items with an owner and a due date', build: gembaPlan },
   { id: 'inspect', label: 'Shift-start inspection', prompt: 'Shift-start inspection form that can classify a defect I flag', build: inspectPlan },
 ];
@@ -933,11 +920,11 @@ export function matchIntent(prompt) {
   let runner = 'generic';
   if (blockIds.includes('ui-gemba')) runner = 'gemba';
   else if (blockIds.includes('ui-station') && blockIds.includes('dc-jobs') && (blockIds.includes('dc-parts') || blockIds.includes('dc-tools'))) {
-    runner = 'station-gate';
+    return gatePlan(raw);
   }
 
   const appName = runner === 'station-gate'
-    ? 'Kit-Staging Release Gate'
+    ? 'Kit-Staging Readiness Gate'
     : raw.length < 52
       ? raw.charAt(0).toUpperCase() + raw.slice(1)
       : `${raw.slice(0, 48).replace(/\s+\S*$/, '')}…`;
@@ -946,30 +933,33 @@ export function matchIntent(prompt) {
 }
 
 export function planFromModelJson(json, catalog, prompt) {
-  const allowed = new Map(catalog.filter((b) => b.status !== 'rejected').map((b) => [b.id, b]));
-  const byName = new Map(catalog.filter((b) => b.status !== 'rejected').map((b) => [b.name.toLowerCase(), b.id]));
+  const approved = catalog.filter((block) => block.status === 'approved');
+  const allowed = new Set(approved.map((block) => block.id));
+  const byName = new Map(approved.map((block) => [block.name.toLowerCase(), block.id]));
   const rawIds = Array.isArray(json?.blockIds) ? json.blockIds : [];
   const blockIds = [];
-  rawIds.forEach((value) => {
-    const text = String(value || '').trim();
+  for (const value of rawIds) {
+    const text = typeof value === 'string' ? value.trim() : '';
     const id = allowed.has(text) ? text : byName.get(text.toLowerCase());
-    if (id && !blockIds.includes(id)) blockIds.push(id);
-  });
+    if (!id || blockIds.includes(id)) throw new Error('The model suggested an unknown, unapproved, or duplicate block.');
+    blockIds.push(id);
+  }
   if (!blockIds.length) {
     throw new Error('The model returned no blocks from the catalog.');
   }
-  let runner = ['station-gate', 'gemba', 'generic'].includes(json?.runner) ? json.runner : 'generic';
-  if (runner === 'gemba' && !blockIds.includes('ui-gemba')) blockIds.unshift('ui-gemba');
-  if (runner === 'station-gate' && gateDimensions(blockIds).length === 0) runner = 'generic';
-  if (runner === 'generic' && blockIds.includes('ui-gemba')) runner = 'gemba';
-  const modelReasons = new Map((json?.reasons || []).map((row) => [row.id, row.why]));
+  const runner = json?.runner ?? 'generic';
+  const manifest = catalogManifest(blockIds, catalog);
+  const validation = validateManifest({ runner, station: PERSONA.station, blockIds, manifest }, catalog);
+  if (!validation.ok) throw new Error('The model suggested an invalid block combination.');
+  const modelReasons = new Map((Array.isArray(json?.reasons) ? json.reasons : [])
+    .filter((row) => nonblank(row?.why)).map((row) => [row.id, row.why.slice(0, 500)]));
   const reasons = blockIds.map((id) => reason(
     id,
     'model',
     modelReasons.get(id) || 'Selected by the live model from the approved catalog.',
   ));
-  const appName = String(json?.appName || '').trim() || 'Floor app';
-  return { prompt, source: 'model', appName, runner, blockIds, reasons, presetId: null };
+  const appName = (typeof json?.appName === 'string' ? json.appName.trim().slice(0, 100) : '') || 'Floor app';
+  return { prompt, source: 'model', appName, runner, blockIds, manifest, reasons, presetId: null };
 }
 
 const FRAMEWORK_ORDER = [
@@ -1082,33 +1072,28 @@ function pushStatus(inherited, gaps, framework, groups, copy) {
   });
 }
 
-export function assess(blockIds, blocks) {
-  const chosen = blockIds.map((id) => blocks.find((b) => b.id === id)).filter(Boolean);
-  const approved = chosen.filter((b) => b.status === 'approved');
-  const pending = chosen.filter((b) => b.status !== 'approved');
+export function assess(subject, blocks) {
+  const validation = validateManifest(Array.isArray(subject) ? { blockIds: subject } : subject, blocks, {
+    catalogOnly: Array.isArray(subject),
+    allowUnpinned: Array.isArray(subject),
+  });
+  const approved = validation.ok ? validation.expanded : [];
   const inherited = [];
-  const gaps = [];
+  const gaps = validation.errors.map((text) => ({ framework: 'Catalog review', text }));
   const notApplicable = [];
 
   const levels = [...new Set(approved.flatMap((b) => b.isa95 || []))];
   if (levels.length) {
     inherited.push({
       framework: 'ISA-95',
-      text: `Levels declared on the approved blocks: ${levels.map((level) => ISA95[level].short).join(', ')}. No approved block writes to L0 shop floor or L1 control.`,
+      text: `Catalog scope recorded for ${levels.map((level) => ISA95[level].short).join(', ')}. Allowed permissions are limited to reads and bounded pattern invocation.`,
     });
   }
-  chosen.filter((b) => b.ai && (b.isa95 || []).some((level) => level === 'L0' || level === 'L1')).forEach((b) => {
-    gaps.push({
-      framework: 'ISA-95',
-      text: `${b.name} is a model block at ${(b.isa95 || []).join(', ')}. Models are not approved to write to shop-floor or control equipment.`,
-    });
-  });
-
   const cuiBlocks = approved.filter((b) => b.cui);
   if (cuiBlocks.length) {
     inherited.push({
       framework: 'NIST SP 800-171 / CMMC Level 2',
-      text: `CUI flag on ${cuiBlocks.length} approved block${cuiBlocks.length === 1 ? '' : 's'} (${names(cuiBlocks)}). Access Control and Audit & Accountability travel with them. Example practices: limit access to the station badge (3.1.1) and log the action to that badge (3.3.1, 3.3.2).`,
+      text: `Synthetic CUI mapping on ${cuiBlocks.length} approved block${cuiBlocks.length === 1 ? '' : 's'} (${names(cuiBlocks)}). Candidate production evidence includes station-scoped authorization and attributed access logs.`,
     });
   } else if (approved.length) {
     notApplicable.push({
@@ -1157,13 +1142,6 @@ export function assess(blockIds, blocks) {
     pushStatus(inherited, gaps, 'DoD Responsible AI', splitStatus(ai, (b) => b.ai.rai.governable), RAI_COPY.governable);
   }
 
-  pending.forEach((b) => {
-    gaps.push({
-      framework: 'Catalog review',
-      text: `${b.name} is ${b.status === 'rejected' ? 'rejected' : 'in review'}. None of its tags are inherited until it is approved.`,
-    });
-  });
-
   const sortItems = (items) => items.sort((a, b) => FRAMEWORK_ORDER.indexOf(a.framework) - FRAMEWORK_ORDER.indexOf(b.framework));
   return {
     inherited: sortItems(inherited),
@@ -1175,28 +1153,30 @@ export function assess(blockIds, blocks) {
 }
 
 export function promotionReadiness(app, blocks) {
-  const report = assess(app.blockIds, blocks);
+  const report = assess(app, blocks);
   const checks = [
-    { id: 'owner', label: 'Owner', met: Boolean(app.owner && app.owner.trim()), detail: app.owner || 'Missing' },
-    { id: 'version', label: 'Version', met: Boolean(app.version && app.version.trim()), detail: app.version || 'Missing' },
+    { id: 'owner', label: 'Accountable owner', met: nonblank(app?.owner), detail: app?.owner || 'Missing' },
+    { id: 'version', label: 'Version', met: validVersion(app?.version), detail: app?.version || 'Missing' },
     {
       id: 'audit',
       label: 'Audit trail',
-      met: Boolean(app.history?.length) && app.blockIds.every((id) => blocks.find((b) => b.id === id)?.auditTrail),
-      detail: app.history?.length ? `${app.history.length} app events, block trails on` : 'No app events',
+      met: Array.isArray(app?.history) && app.history.some((event) => event?.version === app.version && [event.at, event.actor, event.event].every(nonblank)),
+      detail: app?.history?.length ? `${app.history.length} recorded app events` : 'No app events',
     },
     {
       id: 'checks',
-      label: 'Passing inherited checks',
-      met: report.gaps.length === 0 && app.blockIds.length > 0,
+      label: 'Applicable evidence',
+      met: report.gaps.length === 0,
       detail: report.gaps.length === 0 ? 'No remaining gaps' : `${report.gaps.length} remaining gap${report.gaps.length === 1 ? '' : 's'}`,
     },
   ];
-  return { ok: checks.every((check) => check.met) && app.status !== 'archived', checks, report };
+  return { ok: checks.every((check) => check.met) && ['active', 'promoted'].includes(app?.status), checks, report };
 }
 
 export function coverage(blocks) {
-  const approved = blocks.filter((b) => b.status === 'approved');
+  const approved = blocks.filter((block) => validateManifest({
+    blockIds: [block.id], manifest: [{ id: block.id, version: block.version }],
+  }, blocks, { catalogOnly: true }).ok);
   const ai = approved.filter((b) => b.ai);
   const cui = approved.filter((b) => b.cui);
   const countStatus = (getter, good) => ai.filter((b) => good.includes(getter(b))).length;
@@ -1229,21 +1209,24 @@ export function coverage(blocks) {
       reliable: countStatus((b) => b.ai.rai.reliable, ['pass']),
       governable: countStatus((b) => b.ai.rai.governable, ['pass']),
     },
-    noControlWrite: approved.filter((b) => b.ai && (b.isa95 || []).some((level) => level === 'L0' || level === 'L1')).length,
+    noControlWrite: approved.filter((b) => (b.isa95 || []).some((level) => level === 'L0' || level === 'L1')).length,
   };
 }
 
-export function usedByCount(blockId, apps) {
-  return apps.filter((app) => app.status !== 'archived' && app.blockIds.includes(blockId)).length;
-}
-
-export function suggestArchive(app) {
-  return app.status !== 'archived' && app.lastUsedDaysAgo >= 30;
+export function usedByCount(blockId, apps, blocks) {
+  return apps.filter((app) => {
+    if (app.status === 'archived') return false;
+    const validation = validateManifest(app, blocks);
+    return validation.ok && validation.expanded.some((item) => item.id === blockId);
+  }).length;
 }
 
 export function appTokens(app, blocks) {
-  const perRun = app.blockIds.reduce((sum, id) => sum + (blocks.find((b) => b.id === id)?.tokens || 0), 0);
-  return { perRun, week: perRun * app.weeklyUses };
+  const validation = validateManifest(app, blocks);
+  if (!validation.ok || app.status === 'archived') return { perRun: 0, week: 0 };
+  const perRun = validation.expanded.filter((block) => block.category === 'AI patterns')
+    .reduce((sum, item) => sum + (Number.isSafeInteger(item.tokens) && item.tokens > 0 ? item.tokens : 0), 0);
+  return { perRun, week: perRun * (Number.isSafeInteger(app.weeklyUses) && app.weeklyUses > 0 ? app.weeklyUses : 0) };
 }
 
 export function teamSpend(apps, blocks) {
@@ -1255,11 +1238,8 @@ export function teamSpend(apps, blocks) {
 }
 
 export function dataTouched(app, blocks) {
-  const set = new Set();
-  app.blockIds.forEach((id) => {
-    (blocks.find((b) => b.id === id)?.touches || []).forEach((item) => set.add(item));
-  });
-  return [...set];
+  const validation = validateManifest(app, blocks);
+  return validation.ok ? [...new Set(validation.expanded.flatMap((block) => block.touches || []))] : [];
 }
 
 export function signatureOf(runner, blockIds, station) {
@@ -1328,58 +1308,40 @@ export function composeBlock(children, { name, description, owner, sourceAppId, 
   };
 }
 
-export function approveBlockRecord(block, actor) {
-  return {
-    ...block,
-    status: 'approved',
-    version: '1.0.0',
-    history: [
-      { version: '1.0.0', date: formatNow(), note: `Approved by ${actor}. Tags can now be inherited.` },
-      ...block.history,
-    ],
-  };
-}
-
-export function rejectBlockRecord(block, actor) {
-  return {
-    ...block,
-    status: 'rejected',
-    history: [
-      { version: block.version, date: formatNow(), note: `Rejected by ${actor}. It stays out of the inherited set.` },
-      ...block.history,
-    ],
-  };
-}
-
 export function leanValue(app, state) {
+  const validation = validateManifest(app, state.blocks);
+  if (!validation.ok) return 'Manifest requires review';
+  const effectiveBlocks = validation.expanded.map(({ id }) => id);
   const jobs = state.jobs.filter((jobRow) => jobRow.station === app.station);
   if (app.runner === 'station-gate') {
-    const board = analyzeBoard(jobs, gateDimensions(app.blockIds));
-    if (app.lean === 'Wait time') return `${board.waitMinutes} min queue`;
-    return `${board.idleMinutes} idle min`;
+    const board = analyzeBoard(jobs, gateDimensions(effectiveBlocks));
+    return `${board.heldCount} of ${board.rows.length} synthetic operations blocked`;
   }
   if (app.runner === 'gemba') {
     const open = state.findings.filter((f) => f.status === 'open' && f.station === app.station).length;
     return `${open} open interruptions`;
   }
-  if (app.blockIds.includes('ui-inspect')) {
+  if (effectiveBlocks.includes('ui-inspect')) {
     const done = INSPECTION.filter((item) => state.inspection[item.id]).length;
     return `${done} of ${INSPECTION.length} checks`;
-  }
-  if (jobs.length) {
-    const dims = gateDimensions(app.blockIds);
-    const board = analyzeBoard(jobs, dims.length ? dims : ['parts', 'tool']);
-    return `${board.readyCount} of ${board.rows.length} moving`;
   }
   return `${app.weeklyUses} runs this week`;
 }
 
 export function feedsFor(jobs) {
+  const rows = jobs.map((job) => ({ job, readiness: evaluateReadiness(job).records }));
+  function feed(dim, describe) {
+    return rows.map(({ job, readiness }) => {
+      const check = readiness.find((item) => item.dim === dim);
+      return { job: job.id, name: job.detail?.[dim]?.name, ok: check.ok, text: check.ok ? describe(job.evidence[dim]) : check.reason };
+    });
+  }
+
   return {
-    tools: jobs.map((jobRow) => ({ job: jobRow.id, name: jobRow.detail.tool.name, ok: jobRow.checks.tool, text: jobRow.checks.tool ? jobRow.detail.tool.ok : jobRow.detail.tool.bad })),
-    parts: jobs.map((jobRow) => ({ job: jobRow.id, name: jobRow.detail.parts.name, ok: jobRow.checks.parts, text: jobRow.checks.parts ? jobRow.detail.parts.ok : jobRow.detail.parts.bad })),
-    drawings: jobs.map((jobRow) => ({ job: jobRow.id, name: jobRow.detail.drawing.name, ok: jobRow.checks.drawing, text: jobRow.checks.drawing ? jobRow.detail.drawing.ok : jobRow.detail.drawing.bad })),
-    mechanics: jobs.map((jobRow) => ({ job: jobRow.id, name: jobRow.detail.mechanic.name, ok: jobRow.checks.mechanic, text: jobRow.checks.mechanic ? jobRow.detail.mechanic.ok : jobRow.detail.mechanic.bad })),
+    tools: feed('tool', (tool) => `${tool.name} · calibration valid through ${tool.validThrough}`),
+    parts: feed('parts', (parts) => `${parts.lines.length} complete kit line(s)`),
+    drawings: feed('drawing', (drawing) => `${drawing.id} rev ${drawing.revision} confirmed`),
+    mechanics: feed('mechanic', (person) => `${person.name} · ${person.qualification}`),
   };
 }
 
@@ -1389,7 +1351,7 @@ export function shiftNote(findings, jobs, station = 'KS-04') {
   const safety = open.filter((f) => f.severity === 'Safety');
   const heldCount = jobs
     .filter((jobRow) => jobRow.station === station)
-    .filter((jobRow) => !jobRow.checks.tool || !jobRow.checks.parts || !jobRow.checks.drawing || !jobRow.checks.mechanic)
+    .filter((jobRow) => !evaluateReadiness(jobRow).ready)
     .length;
   const owners = [...new Set(open.map((f) => f.owner))];
   return `Example shift note for ${station}, assembled from records. ${open.length} open findings, ${safety.length} marked safety. ${heldCount} jobs at ${station} are held at the gate. ${safety[0] ? `First safety item: ${safety[0].text}` : 'No open safety item.'} Owners still open: ${owners.join(', ') || 'none'}.`;
