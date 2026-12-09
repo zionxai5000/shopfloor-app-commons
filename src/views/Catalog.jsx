@@ -10,19 +10,20 @@ function haystack(block, query) {
   return hay.includes(query.trim().toLowerCase());
 }
 
-export function Catalog() {
+export function Catalog({ blockId }) {
   const { state } = useDemo();
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useState(blockId ?? null);
 
   const blocks = useMemo(() => state.blocks.filter((block) => {
+    if (blockId) return block.id === blockId;
     if (filter === 'Rejected') return block.status === 'rejected' && haystack(block, query);
     if (block.status === 'rejected') return false;
     if (filter === 'In review' && block.status !== 'in-review') return false;
     if (filter !== 'All' && filter !== 'In review' && block.category !== filter) return false;
     return haystack(block, query);
-  }), [state.blocks, filter, query]);
+  }), [state.blocks, filter, query, blockId]);
 
   return (
     <div className="page">
@@ -33,14 +34,18 @@ export function Catalog() {
           Compose apps from approved versions and dependencies. Catalog evidence applies to each block’s reviewed scope. Framework tags are illustrative mappings.
         </p>
       </header>
-      <div className="toolbar">
-        <div className="filters">
-          {FILTERS.map((item) => (
-            <button key={item} type="button" className={`btn small ${filter === item ? 'primary' : 'ghost'}`} onClick={() => setFilter(item)}>{item}</button>
-          ))}
+      {blockId ? (
+        <div className="toolbar"><a href="#/catalog">Browse all catalog blocks</a></div>
+      ) : (
+        <div className="toolbar">
+          <div className="filters">
+            {FILTERS.map((item) => (
+              <button key={item} type="button" className={`btn small ${filter === item ? 'primary' : 'ghost'}`} onClick={() => setFilter(item)}>{item}</button>
+            ))}
+          </div>
+          <input className="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search blocks" aria-label="Search blocks" />
         </div>
-        <input className="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search blocks" aria-label="Search blocks" />
-      </div>
+      )}
       <div className="catalog">
         {blocks.map((block) => {
           const used = usedByCount(block.id, state.apps, state.blocks);

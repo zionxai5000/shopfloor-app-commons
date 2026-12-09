@@ -62,6 +62,15 @@ export function validBlockReview(block) {
       || (block.status === 'rejected' && review.decision === 'reject'));
 }
 
+export function blockPermissionScopes(block) {
+  return [...new Set([
+    'station:read',
+    ...(block.cui ? ['synthetic-cui:read'] : []),
+    ...(block.ai ? ['pattern:invoke'] : []),
+    ...(Array.isArray(block.permissions) ? block.permissions : []),
+  ])];
+}
+
 export function validateManifest(subject, blocks, {
   allowUnpinned = false,
   actor = DEMO_AUTHOR,
@@ -132,12 +141,10 @@ export function validateManifest(subject, blocks, {
       expanded.set(id, block);
     }
 
-    const scopes = ['station:read', ...(block.cui ? ['synthetic-cui:read'] : []), ...(block.ai ? ['pattern:invoke'] : [])];
     if (block.permissions !== undefined && !Array.isArray(block.permissions)) {
       errors.add(`${id} has invalid permission metadata.`);
-    } else {
-      scopes.push(...(block.permissions || []));
     }
+    const scopes = blockPermissionScopes(block);
     if (!principal || scopes.some((scope) => !READ_SCOPES.includes(scope))) {
       errors.add(`The synthetic identity cannot grant ${id} the requested permissions.`);
     }

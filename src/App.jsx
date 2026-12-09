@@ -29,7 +29,7 @@ const WORKSPACES = {
 };
 
 function parseHash() {
-  const [view, id] = window.location.hash.replace(/^#\/?/, '').split('/');
+  const [view, id, capabilityId] = window.location.hash.replace(/^#\/?/, '').split('/');
   if (view === 'app' && id) {
     try {
       return { view, appId: decodeURIComponent(id) };
@@ -37,6 +37,8 @@ function parseHash() {
       return { view: 'registry' };
     }
   }
+  if (view === 'registry' && id === 'capabilities') return { view, capabilityMap: true, capabilityId };
+  if (view === 'catalog' && id) return { view, blockId: id };
   if (view === 'guide' || ADVANCED.some(([key]) => key === view)) return { view };
   return { view: 'architecture' };
 }
@@ -69,10 +71,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const label = isGuide ? 'Guided demo' : isMap ? 'Architecture' :
+    const label = isGuide ? 'Guided demo' : isMap ? 'Architecture' : route.capabilityMap ? 'Capability Map' :
       ADVANCED.find(([key]) => key === route.view)?.[1] || 'App runtime';
     document.title = `Commons · ${label}`;
-  }, [route.view, isGuide, isMap]);
+  }, [route.view, route.capabilityMap, isGuide, isMap]);
 
   useEffect(() => {
     if (nodeId) drawerTitle.current?.focus();
@@ -205,9 +207,11 @@ export function App() {
         ) : (
           <>
             {route.view === 'road' && <Road onOpenApp={(id) => go('app', id)} />}
-            {route.view === 'catalog' && <Catalog />}
+            {route.view === 'catalog' && <Catalog key={route.blockId || 'catalog'} blockId={route.blockId} />}
             {route.view === 'builder' && <Builder key={demo.resetCount} onOpen={(id) => go('app', id)} />}
-            {route.view === 'registry' && <Registry onOpen={(id) => go('app', id)} />}
+            {route.view === 'registry' && (
+              <Registry showCapabilityMap={route.capabilityMap} capabilityId={route.capabilityId} onOpen={(id) => go('app', id)} />
+            )}
             {route.view === 'governance' && <Governance />}
             {route.view === 'standards' && <Standards />}
             {route.view === 'about' && <About onTour={() => go('guide')} />}
