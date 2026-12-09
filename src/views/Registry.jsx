@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { STATIONS, leanValue, promotionReadiness } from '../model.js';
-import { archiveEligibility, validAppApproval, validAppPromotion, validateManifest } from '../governance.js';
+import { archiveEligibility, validAppApproval, validateManifest } from '../governance.js';
 import { useDemo } from '../demo-context.jsx';
 import { Modal } from '../ui.jsx';
+import { isReusableApp } from '../capabilities.js';
+import { CapabilityMap } from './CapabilityMap.jsx';
 
-export function Registry({ onOpen }) {
+export function Registry({ onOpen, showCapabilityMap = false, capabilityId }) {
   const { state, forkAppResult, reviewApp, promoteApp, archiveApp, restoreApp, persona } = useDemo();
   const [forkFor, setForkFor] = useState(null);
   const [promoteFor, setPromoteFor] = useState(null);
@@ -54,85 +56,96 @@ export function Registry({ onOpen }) {
     <div className="page">
       <header className="page-head">
         <p className="kicker">App registry</p>
-        <h1>What gets used is visible. What sits idle is flagged.</h1>
+        <h1>{showCapabilityMap ? 'Capability Map' : 'What gets used is visible. What sits idle is flagged.'}</h1>
         <p className="lede">
-          Each version records its owner, station, block versions and lineage. Synthetic IT review binds to the exact app manifest and station. After 30 days of inactivity, active apps without dependencies can be archived.
+          {showCapabilityMap
+            ? 'Explore manufacturing capabilities to find approved blocks and apps other stations can reuse.'
+            : 'Each version records its owner, station, block versions and lineage. Synthetic IT review binds to the exact app manifest and station. After 30 days of inactivity, active apps without dependencies can be archived.'}
         </p>
         {notice && <p className="notice" role="status">{notice}</p>}
       </header>
-      <div className="table-wrap" data-tour="registry">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>App</th>
-              <th>Owner</th>
-              <th>Station</th>
-              <th>Example users</th>
-              <th>Weekly opens</th>
-              <th>Synthetic indicator</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {state.apps.map((app) => {
-              const retirement = archiveEligibility(app, state);
-              const available = app.status !== 'archived' && validateManifest(app, state.blocks).ok
-                && (app.status !== 'promoted' || validAppPromotion(app));
-              return (
-                <tr key={app.id} className={app.status === 'archived' ? 'muted-row' : ''}>
-                  <td>
-                    {available
-                      ? <button type="button" className="linkish" onClick={() => onOpen(app.id)}>{app.name}</button>
-                      : <strong>{app.name}</strong>}
-                    <div className="quiet">v{app.version}{app.parentId ? ' · fork' : ''}</div>
-                  </td>
-                  <td>{app.owner}</td>
-                  <td className="mono">{app.station}</td>
-                  <td>{app.users}</td>
-                  <td>{app.weeklyUses}</td>
-                  <td>
-                    <strong>{app.lean}</strong>
-                    <div>{leanValue(app, state)}</div>
-                    <div className="quiet">{app.leanNote}</div>
-                  </td>
-                  <td>
-                    <span className={`badge ${app.status === 'promoted' ? 'promoted' : app.status === 'archived' ? 'archived' : 'ready'}`}>{app.status}</span>
-                    {retirement.ok && <div className="stale">Unused {retirement.age} days. Eligible for archive.</div>}
-                  </td>
-                  <td>
-                    <div className="row-actions">
-                    <button type="button" className="btn small ghost" disabled={!available} data-testid={`fork-${app.id}`} onClick={() => openFork(app)}>Fork</button>
-                    {app.status !== 'archived' && app.status !== 'promoted' && (
-                      <button type="button" className="btn small" data-testid={`promote-${app.id}`} onClick={() => { setNotice(''); setPromoteFor(app); }}>Review promotion</button>
-                    )}
-                    {app.status !== 'archived' ? (
-                      <button type="button" className="btn small ghost" data-testid={`archive-${app.id}`} onClick={() => setArchiveFor(app)}>Archive</button>
-                    ) : (
-                      <button type="button" className="btn small ghost" onClick={() => {
-                        const result = restoreApp(app.id);
-                        setNotice(result?.ok ? 'App restored for station reevaluation.' : result?.errors?.join(' ') || 'Restore was blocked.');
-                      }}>Restore</button>
-                    )}
-                    </div>
-                  </td>
+      <nav className="registry-views" aria-label="Registry views">
+        <a href="#/registry" aria-current={!showCapabilityMap ? 'page' : undefined}>Applications</a>
+        <a href="#/registry/capabilities" aria-current={showCapabilityMap ? 'page' : undefined}>Capability Map</a>
+      </nav>
+      {showCapabilityMap ? (
+        <CapabilityMap state={state} capabilityId={capabilityId} onOpen={onOpen} onFork={openFork} />
+      ) : (
+        <>
+          <div className="table-wrap" data-tour="registry">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>App</th>
+                  <th>Owner</th>
+                  <th>Station</th>
+                  <th>Example users</th>
+                  <th>Weekly opens</th>
+                  <th>Synthetic indicator</th>
+                  <th>Status</th>
+                  <th>Actions</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="quiet">Example usage and readiness signals are based on synthetic data.</p>
+              </thead>
+              <tbody>
+                {state.apps.map((app) => {
+                  const retirement = archiveEligibility(app, state);
+                  const available = isReusableApp(app, validateManifest(app, state.blocks));
+                  return (
+                    <tr key={app.id} className={app.status === 'archived' ? 'muted-row' : ''}>
+                      <td>
+                        {available
+                          ? <button type="button" className="linkish" onClick={() => onOpen(app.id)}>{app.name}</button>
+                          : <strong>{app.name}</strong>}
+                        <div className="quiet">v{app.version}{app.parentId ? ' · fork' : ''}</div>
+                      </td>
+                      <td>{app.owner}</td>
+                      <td className="mono">{app.station}</td>
+                      <td>{app.users}</td>
+                      <td>{app.weeklyUses}</td>
+                      <td>
+                        <strong>{app.lean}</strong>
+                        <div>{leanValue(app, state)}</div>
+                        <div className="quiet">{app.leanNote}</div>
+                      </td>
+                      <td>
+                        <span className={`badge ${app.status === 'promoted' ? 'promoted' : app.status === 'archived' ? 'archived' : 'ready'}`}>{app.status}</span>
+                        {retirement.ok && <div className="stale">Unused {retirement.age} days. Eligible for archive.</div>}
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                        <button type="button" className="btn small ghost" disabled={!available} data-testid={`fork-${app.id}`} onClick={() => openFork(app)}>Fork</button>
+                        {app.status !== 'archived' && app.status !== 'promoted' && (
+                          <button type="button" className="btn small" data-testid={`promote-${app.id}`} onClick={() => { setNotice(''); setPromoteFor(app); }}>Review promotion</button>
+                        )}
+                        {app.status !== 'archived' ? (
+                          <button type="button" className="btn small ghost" data-testid={`archive-${app.id}`} onClick={() => setArchiveFor(app)}>Archive</button>
+                        ) : (
+                          <button type="button" className="btn small ghost" onClick={() => {
+                            const result = restoreApp(app.id);
+                            setNotice(result?.ok ? 'App restored for station reevaluation.' : result?.errors?.join(' ') || 'Restore was blocked.');
+                          }}>Restore</button>
+                        )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="quiet">Example usage and readiness signals are based on synthetic data.</p>
 
-      <section className="lineage">
-        <h2>Lineage</h2>
-        <p className="quiet">Forks stay attached to the app they came from. A published block is a contribution from the app that submitted it.</p>
-        <ul className="tree">
-          {forest.roots.map((app) => (
-            <LineNode key={app.id} app={app} byParent={forest.byParent} blocks={state.blocks} />
-          ))}
-        </ul>
-      </section>
+          <section className="lineage">
+            <h2>Lineage</h2>
+            <p className="quiet">Forks stay attached to the app they came from. A published block is a contribution from the app that submitted it.</p>
+            <ul className="tree">
+              {forest.roots.map((app) => (
+                <LineNode key={app.id} app={app} byParent={forest.byParent} blocks={state.blocks} />
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
 
       {forkFor && (
         <Modal

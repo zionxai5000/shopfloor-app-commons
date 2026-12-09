@@ -305,3 +305,41 @@ test('optional AI is opt-in, falls back after a mocked failure, and keeps the ta
   await page.getByTestId('live-ai').check();
   await expect(page.getByTestId('api-key')).toHaveValue('');
 });
+
+for (const [label, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]]) {
+  test(`capability map connects approved blocks and reusable apps on ${label}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/#/registry');
+    await page.getByRole('link', { name: 'Capability Map', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Capability Map' })).toBeVisible();
+    const map = page.getByRole('navigation', { name: 'Manufacturing capabilities' });
+    await expect(map.getByRole('link')).toHaveCount(6);
+    await map.getByRole('link', { name: /^Quality & inspection/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Quality & inspection' })).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Coat-thickness spot check' })).toHaveCount(0);
+
+    await map.getByRole('link', { name: /^Tool readiness/ }).click();
+    const detail = page.getByRole('region', { name: 'Tool readiness' });
+    await expect(detail.getByText('station:read')).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Open app Kit-Staging Readiness Gate', exact: true })).toBeVisible();
+    await noHorizontalOverflow(page);
+    await scan(page, `${label} capability map`);
+    await screenshot(page, `capability-map-${label}`);
+
+    await detail.getByRole('link', { name: 'Tool & calibration tracker', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Tool & calibration tracker', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Change history', exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(detail).toBeVisible();
+
+    await detail.getByRole('button', { name: 'Fork app Kit-Staging Readiness Gate', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('App name').fill('Capability map fork');
+    await dialog.getByRole('button', { name: 'Fork to that station' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Capability map fork' })).toBeVisible();
+    await page.goBack();
+    await expect(detail.getByText('Capability map fork', { exact: true })).toBeVisible();
+    await expect(detail.getByText(/KS-06 · v0.1.0 .* Fork/)).toBeVisible();
+  });
+}
