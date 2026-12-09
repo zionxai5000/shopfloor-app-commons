@@ -220,7 +220,7 @@ export function Guide({ step, headingRef, onStep, onExit }) {
 
       <div role="status" className={message ? `guide-message ${message.ok ? 'success' : 'error'}` : ''}>{message?.text}</div>
       <button type="button" className="commons-button quiet guide-notes-toggle" aria-expanded={notes} aria-controls="presenter-notes"
-        onClick={() => setNotes(!notes)}>Presenter notes <span aria-hidden="true">{notes ? '−' : '+'}</span></button>
+        onClick={() => setNotes(!notes)}>Walkthrough notes <span aria-hidden="true">{notes ? '−' : '+'}</span></button>
       <p className="guide-notes" id="presenter-notes" hidden={!notes}>{current.notes}</p>
       <div className="guide-utilities">
         <button type="button" className="commons-button quiet" onClick={reset} title="Restore synthetic records and return to step one">Reset walkthrough</button>

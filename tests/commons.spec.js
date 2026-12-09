@@ -111,7 +111,7 @@ for (const [label, width, height] of [['desktop', 1440, 900], ['mobile', 390, 84
       await context.setOffline(true);
       await page.getByRole('button', { name: 'Guided demo', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Previous', exact: true })).toBeDisabled();
-      const notes = page.getByRole('button', { name: 'Presenter notes', exact: true });
+      const notes = page.getByRole('button', { name: 'Walkthrough notes', exact: true });
       await notes.click();
       await notes.click();
 
